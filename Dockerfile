@@ -46,10 +46,17 @@ RUN node scripts/third-party-notices.mjs THIRD_PARTY_NOTICES.txt
 # consumer: nothing in the container ever patches the npm CLI's bundled
 # dependencies, so their advisories fail the weekly image scan without any app
 # dependency being affected. Ship no package manager at all.
+#
+# The upgrade applies Debian security fixes the pinned base image predates: the
+# official Node image is rebuilt on its own schedule, so a distro fix can sit
+# unshipped for days while the weekly image scan fails on it.
 FROM base AS runtime
 RUN rm -rf /usr/local/lib/node_modules \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-    /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
+    /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v* \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # ---- Web runtime ------------------------------------------------------------
 FROM runtime AS web
