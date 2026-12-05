@@ -50,9 +50,12 @@ export const APP_SETTINGS_KEYS = {
   assistant: 'assistant',
   /**
    * The last check for a new Liedmotif release (`UpdateCheck`), written by
-   * Check now. Each further piece of update state gets a key of its own.
+   * Check now and the daily check. Each further piece of update state gets a
+   * key of its own.
    */
   updateCheck: 'updateCheck',
+  /** The Admin's update preference (`UpdatePreference`), stored as the bare string. */
+  updatePreference: 'updatePreference',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

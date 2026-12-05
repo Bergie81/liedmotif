@@ -25,6 +25,7 @@ import { Logger, run, type Runner, type TaskList } from 'graphile-worker';
 import { createWorkerTrackAnalyzer } from './audio/track-analyzer';
 import { createAnalyzeTrackBpmKeyTask } from './jobs/analyze-track-bpm-key';
 import { createBackfillTrackAnalysisTask } from './jobs/backfill-track-analysis';
+import { createCheckForUpdateTask } from './jobs/check-for-update';
 import { createDownloadFinalAudioTask } from './jobs/download-final-audio';
 import { createEmbedTrackMetadataTask } from './jobs/embed-track-metadata';
 import { createFinishDeferredSessionDeletesTask } from './jobs/finish-deferred-session-deletes';
@@ -83,6 +84,7 @@ export const WORKER_TASK_IDENTIFIERS = [
   'generate-playlist-cover',
   'recover-session-covers',
   'embed-track-metadata',
+  'check-for-update',
 ] as const;
 
 /**
@@ -114,6 +116,9 @@ export const RECURRING_CRONTAB = [
   '20 3 * * * prune-event-tables',
   '# Resume aged Session Cover operations through the single deep seam (every minute)',
   '* * * * * recover-session-covers',
+  '# Ask GitHub for the newest release unless update checks are off (daily; a',
+  '# machine asleep at that hour catches up when the worker starts)',
+  '15 3 * * * check-for-update ?fill=1d',
 ].join('\n');
 
 /** Build the Graphile task list, binding each job factory to the live deps. */
@@ -192,6 +197,7 @@ export function buildTaskList(deps: WorkerRunnerDeps): TaskList {
       db: deps.db,
       storage: deps.storage,
     }),
+    'check-for-update': createCheckForUpdateTask({ db: deps.db }),
   });
 }
 

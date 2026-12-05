@@ -6,7 +6,8 @@
 // `memberPool` (the shared Member ceiling), `unitCosts`
 // (the Admin's price per Track / Cover), `backupSchedule` / `backupRequest`
 // (instance backups), `assistant` (the Assistant access every Member starts
-// from), `updateCheck` (the last check for a new release), and `instanceAlerts`. Defaults are merged on read. Writes
+// from), `updateCheck` (the last check for a new release), `updatePreference`,
+// and `instanceAlerts`. Defaults are merged on read. Writes
 // patch the stored jsonb rather than restating it, except the two that replace a
 // whole value: `backupRequest`, and `instanceAlerts`, where a recovery removes keys
 // a patch could not.
@@ -18,6 +19,8 @@ import {
   DEFAULT_MEMBERS_POOL,
   DEFAULT_UNIT_COSTS,
   DEFAULT_UPDATE_CHECK,
+  DEFAULT_UPDATE_PREFERENCE,
+  UPDATE_PREFERENCES,
   type AssistantAccess,
   type BackupRequest,
   type BackupSchedule,
@@ -25,6 +28,7 @@ import {
   type ReleaseLookup,
   type UnitCosts,
   type UpdateCheck,
+  type UpdatePreference,
 } from '@liedmotif/shared';
 import type { Database } from '../client';
 import type { DbOrTx } from '../transactions';
@@ -217,4 +221,18 @@ export async function recordUpdateCheck(
     ? { newestVersion: lookup.version, checkedAt: at.toISOString() }
     : { failedAt: at.toISOString() };
   return updateSetting(db, APP_SETTINGS_KEYS.updateCheck, DEFAULT_UPDATE_CHECK, patch);
+}
+
+/** The Admin's update preference; `notify` until the Admin picks another. */
+export async function getUpdatePreference(db: DbOrTx): Promise<UpdatePreference> {
+  const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.updatePreference);
+  return UPDATE_PREFERENCES.find((value) => value === stored) ?? DEFAULT_UPDATE_PREFERENCE;
+}
+
+export async function setUpdatePreference(
+  db: Database,
+  preference: UpdatePreference,
+): Promise<UpdatePreference> {
+  await writeSetting(db, APP_SETTINGS_KEYS.updatePreference, preference);
+  return preference;
 }

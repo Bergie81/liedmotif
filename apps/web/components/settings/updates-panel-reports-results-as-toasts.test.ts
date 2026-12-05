@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-// Check now reports what happened as a toast; whether the Instance is up to
-// date, or could not check, stays on the page as a state.
+// Check now and saving the update preference report what happened as a toast;
+// whether the Instance is up to date, or could not check, stays on the page as
+// a state.
 
 import { createElement as h } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -20,6 +21,7 @@ function overview(patch: Partial<UpdatesOverview> = {}): UpdatesOverview {
   return {
     runningVersion: '0.1.1',
     check: { newestVersion: null, checkedAt: null, failedAt: null },
+    preference: 'notify',
     timezone: 'UTC',
     updateAvailable: false,
     checkFailed: false,
@@ -106,4 +108,49 @@ it('says the Instance is up to date after a check that finds nothing newer', asy
       expect.objectContaining({ tone: 'success', message: 'Liedmotif is up to date.' }),
     ]),
   );
+});
+
+const choice = (name: string) => screen.getByRole('button', { name });
+
+it('saves the update preference and reports it as a toast', async () => {
+  const off = overview({ preference: 'off' });
+  const fetch = vi.fn(async () => Response.json({ ok: true, data: off }));
+  vi.stubGlobal('fetch', fetch);
+  render(h(UpdatesPanel, { initial: overview() }));
+  expect(choice('Notify me').getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(choice('Off'));
+
+  await waitFor(() =>
+    expect(shownToasts()).toEqual([
+      expect.objectContaining({ tone: 'success', message: 'Update checks turned off.' }),
+    ]),
+  );
+  expect(choice('Off').getAttribute('aria-pressed')).toBe('true');
+  const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe('/api/settings/updates');
+  expect(init.method).toBe('PUT');
+  expect(JSON.parse(String(init.body))).toEqual({ preference: 'off' });
+});
+
+it('keeps the saved preference when saving fails, and reports the failure as a toast', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json(
+        { ok: false, error: { message: 'Invalid update preference.' } },
+        { status: 400 },
+      ),
+    ),
+  );
+  render(h(UpdatesPanel, { initial: overview() }));
+
+  fireEvent.click(choice('Off'));
+
+  await waitFor(() =>
+    expect(shownToasts()).toEqual([
+      expect.objectContaining({ tone: 'error', message: 'Invalid update preference.' }),
+    ]),
+  );
+  expect(choice('Notify me').getAttribute('aria-pressed')).toBe('true');
 });

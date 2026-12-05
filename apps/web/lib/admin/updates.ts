@@ -1,7 +1,14 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check, and Check now asks GitHub and stores the answer.
+// the stored update check and preference, and Check now asks GitHub and stores
+// the answer.
 
-import { getUpdateCheck, getUsageLimits, recordUpdateCheck, type Database } from '@liedmotif/db';
+import {
+  getUpdateCheck,
+  getUpdatePreference,
+  getUsageLimits,
+  recordUpdateCheck,
+  type Database,
+} from '@liedmotif/db';
 import {
   isUpdateAvailable,
   lastCheckFailed,
@@ -13,10 +20,14 @@ import {
 import { APP_VERSION } from './app-version';
 
 async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOverview> {
-  const { resetTimezone } = await getUsageLimits(db);
+  const [{ resetTimezone }, preference] = await Promise.all([
+    getUsageLimits(db),
+    getUpdatePreference(db),
+  ]);
   return {
     runningVersion: APP_VERSION,
     check,
+    preference,
     timezone: resetTimezone,
     updateAvailable: isUpdateAvailable(check.newestVersion, APP_VERSION),
     checkFailed: lastCheckFailed(check),

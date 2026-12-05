@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DrizzleQueryError } from 'drizzle-orm';
+import { parseCrontab } from 'graphile-worker';
 import { mockMusicProvider } from '@liedmotif/providers';
 import { createLogger } from '@liedmotif/shared';
 import {
@@ -41,10 +42,9 @@ describe('worker runner registry', () => {
     expect(RECURRING_CRONTAB).toContain('backfill-track-analysis');
     expect(RECURRING_CRONTAB).toContain('retry-saved-downloads');
     expect(RECURRING_CRONTAB).toContain('salvage-timed-out-finals');
-    // Every cron line references a registered task.
-    const scheduledTasks = RECURRING_CRONTAB.split('\n')
-      .filter((line) => line.trim() && !line.trim().startsWith('#'))
-      .map((line) => line.trim().split(/\s+/).pop());
+    expect(RECURRING_CRONTAB).toContain('check-for-update');
+    // Every cron line parses and references a registered task.
+    const scheduledTasks = parseCrontab(RECURRING_CRONTAB).map((item) => item.task);
     for (const task of scheduledTasks) {
       expect(WORKER_TASK_IDENTIFIERS).toContain(task);
     }

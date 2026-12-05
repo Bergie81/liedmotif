@@ -1,18 +1,23 @@
 'use client';
 
 // Settings → Updates, the live part: the running and the newest version, Check
-// now, and how to update once a newer release is out. Whether the Instance is
-// up to date, or could not check, is a state on the page; what one press of
-// Check now found is a toast.
+// now, the update preference, and how to update once a newer release is out.
+// Whether the Instance is up to date, or could not check, is a state on the
+// page; what one press of Check now found, or a saved preference, is a toast.
 
 import { useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
-import { LIEDMOTIF_REPOSITORY, type UpdatesOverview } from '@liedmotif/shared';
+import {
+  LIEDMOTIF_REPOSITORY,
+  type UpdatePreference,
+  type UpdatesOverview,
+} from '@liedmotif/shared';
 import { DefinitionRows } from '@/components/settings/definition-rows';
+import { segmentedListClass, segmentedTriggerClass } from '@/components/ui/design-system';
 import { DocsLink } from '@/components/ui/docs-link';
 import { largeSecondaryButtonClass } from '@/components/ui/form-styles';
-import { apiFetch } from '@/lib/http/api-fetch';
+import { apiFetch, apiFetchJson } from '@/lib/http/api-fetch';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import type { SettingsStatus } from '@/lib/settings/settings-hub-model';
@@ -25,6 +30,28 @@ import {
 } from './settings-ui';
 
 const CHECK_KEY = 'update-check';
+const PREFERENCE_KEY = 'update-preference';
+
+/** What the page offers; Install automatically needs the update helper on the host. */
+const PREFERENCE_CHOICES: {
+  value: UpdatePreference;
+  label: string;
+  hint: string;
+  saved: string;
+}[] = [
+  {
+    value: 'off',
+    label: 'Off',
+    hint: 'The instance never asks GitHub by itself. Check Now still works.',
+    saved: 'Update checks turned off.',
+  },
+  {
+    value: 'notify',
+    label: 'Notify me',
+    hint: 'Once a day the instance asks GitHub for the newest release.',
+    saved: 'Daily update checks turned on.',
+  },
+];
 
 const INSTALLER_COMMAND = `curl -fsSL https://github.com/${LIEDMOTIF_REPOSITORY}/releases/latest/download/install.sh | bash`;
 const SOURCE_COMMANDS = ['docker compose down', 'git pull', 'docker compose up -d --build'].join(
@@ -74,6 +101,24 @@ function Command({ label, children }: { label: string; children: string }) {
 export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
   const [overview, setOverview] = useState(initial);
   const [checking, setChecking] = useState(false);
+  const [savingPreference, setSavingPreference] = useState(false);
+
+  async function savePreference(preference: UpdatePreference) {
+    if (savingPreference || preference === overview.preference) return;
+    setSavingPreference(true);
+    toast.dismiss(PREFERENCE_KEY);
+    const result = await apiFetchJson<UpdatesOverview>('/api/settings/updates', 'PUT', {
+      preference,
+    });
+    setSavingPreference(false);
+    if (!result.ok) {
+      toast.error(result.message, { key: PREFERENCE_KEY });
+      return;
+    }
+    setOverview(result.data);
+    const saved = PREFERENCE_CHOICES.find((choice) => choice.value === result.data.preference);
+    if (saved) toast.success(saved.saved, { key: PREFERENCE_KEY });
+  }
 
   async function checkNow() {
     if (checking) return;
@@ -104,6 +149,9 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
 
   const { check, timezone } = overview;
   const summary = statusSummary(overview);
+  const preferenceHint = PREFERENCE_CHOICES.find(
+    (choice) => choice.value === overview.preference,
+  )?.hint;
 
   return (
     <div className="mt-6 @container">
@@ -155,6 +203,34 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
           >
             {checking ? 'Checking…' : 'Check Now'}
           </button>
+        </SettingsSection>
+
+        <SettingsSection title="Update Checks">
+          <SettingsCard>
+            <div className="py-3">
+              <div className={segmentedListClass} role="group" aria-label="Update checks">
+                {PREFERENCE_CHOICES.map((choice) => {
+                  const active = overview.preference === choice.value;
+                  return (
+                    <button
+                      key={choice.value}
+                      type="button"
+                      data-state={active ? 'active' : 'inactive'}
+                      aria-pressed={active}
+                      disabled={savingPreference}
+                      onClick={() => void savePreference(choice.value)}
+                      className={segmentedTriggerClass}
+                    >
+                      {choice.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {preferenceHint ? (
+                <p className="mt-2 text-[12.5px] text-dim">{preferenceHint}</p>
+              ) : null}
+            </div>
+          </SettingsCard>
         </SettingsSection>
 
         {overview.updateAvailable ? (

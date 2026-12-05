@@ -1,8 +1,9 @@
-// Settings → Updates API: the overview the page reads and Check now, which asks
-// GitHub for the newest release (a stubbed fetch here) and stores the answer.
+// Settings → Updates API: the overview the page reads, the update preference,
+// and Check now, which asks GitHub for the newest release (a stubbed fetch
+// here) and stores the answer.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getUpdateCheck, updateUsageLimits } from '@liedmotif/db';
+import { getUpdateCheck, getUpdatePreference, updateUsageLimits } from '@liedmotif/db';
 import {
   connectTestDb,
   TEST_DATABASE_URL,
@@ -29,6 +30,16 @@ const NEWER = APP_VERSION.replace(/^(\d+)\./, (_, major: string) => `${Number(ma
 
 function get() {
   return updates.GET(new Request('http://localhost/api/settings/updates'));
+}
+
+function savePreference(body: unknown) {
+  return updates.PUT(
+    new Request('http://localhost/api/settings/updates', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 function checkNow() {
@@ -89,6 +100,7 @@ describe.skipIf(skip)('GET /api/settings/updates', () => {
     expect((await res.json()).data).toEqual({
       runningVersion: APP_VERSION,
       check: { newestVersion: null, checkedAt: null, failedAt: null },
+      preference: 'notify',
       timezone: 'Europe/Berlin',
       updateAvailable: false,
       checkFailed: false,
@@ -97,7 +109,49 @@ describe.skipIf(skip)('GET /api/settings/updates', () => {
   });
 });
 
+describe.skipIf(skip)('PUT /api/settings/updates', () => {
+  it('saves the update preference and answers the overview with it', async () => {
+    const res = await savePreference({ preference: 'off' });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.preference).toBe('off');
+    expect((await (await get()).json()).data.preference).toBe('off');
+
+    await savePreference({ preference: 'notify' });
+    expect(await getUpdatePreference(testDb.db)).toBe('notify');
+  });
+
+  it('rejects an unknown value, and Install automatically while no update helper exists', async () => {
+    await savePreference({ preference: 'off' });
+
+    for (const body of [
+      { preference: 'sometimes' },
+      { preference: 'automatic' },
+      { preference: 'off', extra: true },
+      {},
+    ]) {
+      const res = await savePreference(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(await getUpdatePreference(testDb.db)).toBe('off');
+  });
+});
+
 describe.skipIf(skip)('POST /api/settings/updates/check', () => {
+  it('still asks GitHub when update checks are off', async () => {
+    await savePreference({ preference: 'off' });
+    githubRedirectsTo(`v${NEWER}`);
+
+    const res = await checkNow();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({
+      check: { newestVersion: NEWER },
+      preference: 'off',
+      updateAvailable: true,
+    });
+  });
+
   it('stores a newer release and answers that an update is available', async () => {
     githubRedirectsTo(`v${NEWER}`);
     const before = Date.now();
@@ -167,9 +221,9 @@ describe.skipIf(skip)('Member access', () => {
     holder.admin = false;
     githubRedirectsTo(`v${NEWER}`);
 
-    const responses = [await get(), await checkNow()];
+    const responses = [await get(), await savePreference({ preference: 'off' }), await checkNow()];
 
-    expect(responses.map((res) => res.status)).toEqual([401, 401]);
+    expect(responses.map((res) => res.status)).toEqual([401, 401, 401]);
     for (const res of responses) expect((await res.json()).error.code).toBe('unauthorized');
     expect(fetch).not.toHaveBeenCalled();
     expect(await getUpdateCheck(testDb.db)).toEqual({
@@ -177,5 +231,6 @@ describe.skipIf(skip)('Member access', () => {
       checkedAt: null,
       failedAt: null,
     });
+    expect(await getUpdatePreference(testDb.db)).toBe('notify');
   });
 });
