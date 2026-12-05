@@ -1,18 +1,21 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check and preference and whether the Update helper
-// reports, Check now asks GitHub and stores the answer, the shell and start
-// screen read the dot and the Update notice, and the Admin closes the notice
-// for a version.
+// the stored update check and preference, whether the Update helper reports
+// and its last attempt, Check now asks GitHub and stores the answer, Update now
+// leaves a request for the helper, the shell and start screen read the dot and
+// the Update notice, and the Admin closes the notice for a version.
 
 import { cache } from 'react';
 import {
   dismissUpdateNotice,
   getDismissedUpdateVersion,
+  getUpdateAttempt,
   getUpdateCheck,
   getUpdateHelperSeenAt,
   getUpdatePreference,
+  getUpdateRequest,
   getUsageLimits,
   recordUpdateCheck,
+  requestUpdate,
   type Database,
 } from '@liedmotif/db';
 import {
@@ -23,29 +26,36 @@ import {
   lookupNewestRelease,
   releaseNotesUrl,
   updateHelperState,
+  updatesPageOffer,
   type UpdateCheck,
   type UpdatesOverview,
 } from '@liedmotif/shared';
 import { APP_VERSION } from './app-version';
 
 async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOverview> {
-  const [{ resetTimezone }, preference, dismissedVersion, helperSeenAt] = await Promise.all([
-    getUsageLimits(db),
-    getUpdatePreference(db),
-    getDismissedUpdateVersion(db),
-    getUpdateHelperSeenAt(db),
-  ]);
+  const [{ resetTimezone }, preference, dismissedVersion, helperSeenAt, request, attempt] =
+    await Promise.all([
+      getUsageLimits(db),
+      getUpdatePreference(db),
+      getDismissedUpdateVersion(db),
+      getUpdateHelperSeenAt(db),
+      getUpdateRequest(db),
+      getUpdateAttempt(db),
+    ]);
+  const updateAvailable = isUpdateAvailable(check.newestVersion, APP_VERSION);
+  const helper = updateHelperState(helperSeenAt, new Date());
   return {
     runningVersion: APP_VERSION,
     check,
     preference,
     timezone: resetTimezone,
-    updateAvailable: isUpdateAvailable(check.newestVersion, APP_VERSION),
+    updateAvailable,
     noticeShown: isUpdateNoticeShown(check.newestVersion, APP_VERSION, dismissedVersion),
     checkFailed: lastCheckFailed(check),
     releaseNotesUrl: check.newestVersion ? releaseNotesUrl(check.newestVersion) : null,
-    helper: updateHelperState(helperSeenAt, new Date()),
+    helper,
     helperSeenAt,
+    offer: updatesPageOffer({ updateAvailable, helper, request, attempt }),
   };
 }
 
@@ -57,6 +67,17 @@ export async function readUpdatesOverview(db: Database): Promise<UpdatesOverview
 /** Check now: one lookup, stored either way; `checkFailed` says whether GitHub answered. */
 export async function checkForUpdateNow(db: Database): Promise<UpdatesOverview> {
   return overviewOf(db, await recordUpdateCheck(db, await lookupNewestRelease()));
+}
+
+/**
+ * Update now: leave an update request for the Update helper, unless an update
+ * already runs (`null` then). A request made during an attempt would count as
+ * handled by it, so it is refused rather than lost.
+ */
+export async function requestUpdateNow(db: Database): Promise<UpdatesOverview | null> {
+  if ((await readUpdatesOverview(db)).offer.running) return null;
+  await requestUpdate(db);
+  return readUpdatesOverview(db);
 }
 
 /**

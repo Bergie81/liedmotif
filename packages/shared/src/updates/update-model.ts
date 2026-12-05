@@ -1,7 +1,14 @@
 // The update model: pure answers about the stored update check, so every reader
 // answers "is an update available?" the same way.
 
-import type { UpdateCheck, UpdateHelperState } from '../contracts/updates';
+import type {
+  FinishedUpdateAttempt,
+  UpdateAttempt,
+  UpdateCheck,
+  UpdateHelperState,
+  UpdateRequest,
+  UpdatesPageOffer,
+} from '../contracts/updates';
 
 /** A finished release: plain `X.Y.Z`, optionally tag-style with a leading `v`. */
 const RELEASE_VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -86,4 +93,44 @@ export function updateHelperState(seenAt: string | null, now: Date): UpdateHelpe
   const seen = seenAt === null ? Number.NaN : Date.parse(seenAt);
   if (Number.isNaN(seen)) return 'missing';
   return Math.abs(now.getTime() - seen) <= HELPER_SILENT_AFTER_MS ? 'present' : 'silent';
+}
+
+function isFinished(attempt: UpdateAttempt | null): attempt is FinishedUpdateAttempt {
+  return attempt !== null && attempt.finishedAt !== null && attempt.result !== null;
+}
+
+/**
+ * The helper's own rule: a request is due when it is newer than the last
+ * attempt's end, or its start while it has none. So a request made during an
+ * attempt counts as handled by it.
+ */
+function isRequestDue(request: UpdateRequest | null, attempt: UpdateAttempt | null): boolean {
+  if (request === null) return false;
+  if (attempt === null) return true;
+  return Date.parse(request.requestedAt) > Date.parse(attempt.finishedAt ?? attempt.startedAt);
+}
+
+/**
+ * What Settings → Updates offers. An attempt without an end runs whatever the
+ * helper's reports say: it reports only between runs, so it falls silent
+ * during a long update. A waiting request counts only while a helper reports
+ * that will take it.
+ */
+export function updatesPageOffer(input: {
+  updateAvailable: boolean;
+  helper: UpdateHelperState;
+  request: UpdateRequest | null;
+  attempt: UpdateAttempt | null;
+}): UpdatesPageOffer {
+  const { updateAvailable, helper, request, attempt } = input;
+  const running =
+    (attempt !== null && !isFinished(attempt)) ||
+    (helper === 'present' && isRequestDue(request, attempt));
+  const updateNow = updateAvailable && helper === 'present' && !running;
+  return {
+    updateNow,
+    commands: updateAvailable && !updateNow && !running,
+    running,
+    lastAttempt: !running && isFinished(attempt) ? attempt : null,
+  };
 }

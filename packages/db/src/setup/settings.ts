@@ -23,6 +23,8 @@ import {
   DEFAULT_UPDATE_CHECK,
   DEFAULT_UPDATE_PREFERENCE,
   UPDATE_PREFERENCES,
+  updateAttemptSchema,
+  updateRequestSchema,
   type AssistantAccess,
   type BackupRequest,
   type BackupSchedule,
@@ -268,7 +270,21 @@ export async function requestUpdate(db: Database, at: Date = new Date()): Promis
   return request;
 }
 
-/** The Update helper's last attempt; `null` before its first. */
+/** The latest update request; `null` before the first, or when what is stored is not one. */
+export async function getUpdateRequest(db: DbOrTx): Promise<UpdateRequest | null> {
+  const parsed = updateRequestSchema.safeParse(
+    await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateRequest),
+  );
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * The Update helper's last attempt; `null` before its first, or when what is
+ * stored is not an attempt the helper writes.
+ */
 export async function getUpdateAttempt(db: DbOrTx): Promise<UpdateAttempt | null> {
-  return readSetting<UpdateAttempt>(db, APP_SETTINGS_KEYS.updateAttempt);
+  const parsed = updateAttemptSchema.safeParse(
+    await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateAttempt),
+  );
+  return parsed.success ? parsed.data : null;
 }

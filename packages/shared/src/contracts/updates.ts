@@ -75,6 +75,46 @@ export interface UpdateAttempt {
   toVersion: string | null;
 }
 
+/** An attempt that ended, with its result. */
+export type FinishedUpdateAttempt = UpdateAttempt & { finishedAt: string; result: UpdateResult };
+
+const settingTime = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
+const settingVersion = z.string().max(64).nullable();
+
+/**
+ * `updateAttempt` as stored. The helper writes it with SQL, so the app reads it
+ * through this schema: an end and a result come together or not at all.
+ */
+export const updateAttemptSchema = z
+  .object({
+    startedAt: settingTime,
+    finishedAt: settingTime.nullable(),
+    result: z.enum(UPDATE_RESULTS).nullable(),
+    fromVersion: settingVersion,
+    toVersion: settingVersion,
+  })
+  .refine((attempt) => (attempt.finishedAt === null) === (attempt.result === null));
+
+/** `updateRequest` as stored. */
+export const updateRequestSchema = z.object({ requestedAt: settingTime });
+
+/**
+ * What Settings → Updates offers (`updatesPageOffer`):
+ * - `updateNow`: the Update now button: an update is available, the helper
+ *   reports, and no update is running.
+ * - `commands`: the update commands, when an update is available but the
+ *   button is not offered and none is running.
+ * - `running`: the helper's attempt has not ended, or a request waits for a
+ *   helper that reports. Update now is refused meanwhile.
+ * - `lastAttempt`: the last attempt that ended; null while one runs.
+ */
+export interface UpdatesPageOffer {
+  updateNow: boolean;
+  commands: boolean;
+  running: boolean;
+  lastAttempt: FinishedUpdateAttempt | null;
+}
+
 /**
  * The Admin's update preference, stored under `updatePreference`:
  * - `off`: the Instance never contacts GitHub by itself; Check now still works.
@@ -98,7 +138,7 @@ export const updateDismissInputSchema = z.strictObject({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
 });
 
-/** `GET /api/settings/updates`, and the answer of Check now, of `PUT` and of dismiss. */
+/** `GET /api/settings/updates`, and the answer of Check now, Update now, `PUT` and dismiss. */
 export interface UpdatesOverview {
   /** The version this Instance runs, as Diagnostics shows it. */
   runningVersion: string;
@@ -116,4 +156,5 @@ export interface UpdatesOverview {
   helper: UpdateHelperState;
   /** When the Update helper last reported; null before its first report. */
   helperSeenAt: string | null;
+  offer: UpdatesPageOffer;
 }

@@ -10,4 +10,5 @@ export {
   isUpdateNoticeShown,
   lastCheckFailed,
   updateHelperState,
+  updatesPageOffer,
 } from './update-model';

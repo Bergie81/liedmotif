@@ -5,7 +5,9 @@ import {
   isUpdateNoticeShown,
   lastCheckFailed,
   updateHelperState,
+  updatesPageOffer,
 } from './update-model';
+import type { UpdateAttempt } from '../contracts/updates';
 
 describe('isUpdateAvailable', () => {
   it('says yes when the newest release is newer than the running version', () => {
@@ -147,5 +149,90 @@ describe('updateHelperState', () => {
 
   it('never counts a report far ahead of this clock as present: the clock was set back', () => {
     expect(updateHelperState('2026-12-05T11:00:00Z', now)).toBe('silent');
+  });
+});
+
+describe('updatesPageOffer', () => {
+  const finished: UpdateAttempt = {
+    startedAt: '2026-12-05T09:00:00.000Z',
+    finishedAt: '2026-12-05T09:03:00.000Z',
+    result: 'updated',
+    fromVersion: '0.1.1',
+    toVersion: '0.2.0',
+  };
+  const unfinished: UpdateAttempt = {
+    ...finished,
+    finishedAt: null,
+    result: null,
+    toVersion: null,
+  };
+  const quiet = { updateAvailable: true, helper: 'present', request: null, attempt: null } as const;
+
+  it('offers Update now, and no commands, when an update is available and the helper reports', () => {
+    expect(updatesPageOffer(quiet)).toEqual({
+      updateNow: true,
+      commands: false,
+      running: false,
+      lastAttempt: null,
+    });
+  });
+
+  it('shows the commands instead while the helper is silent or missing', () => {
+    for (const helper of ['silent', 'missing'] as const) {
+      expect(updatesPageOffer({ ...quiet, helper })).toMatchObject({
+        updateNow: false,
+        commands: true,
+      });
+    }
+  });
+
+  it('offers neither without an update', () => {
+    expect(updatesPageOffer({ ...quiet, updateAvailable: false })).toMatchObject({
+      updateNow: false,
+      commands: false,
+    });
+  });
+
+  it('says an update is running while the attempt has no end, even with the helper busy and silent', () => {
+    expect(updatesPageOffer({ ...quiet, helper: 'silent', attempt: unfinished })).toEqual({
+      updateNow: false,
+      commands: false,
+      running: true,
+      lastAttempt: null,
+    });
+  });
+
+  it('says an update is running once requested, while the helper reports and has not taken it yet', () => {
+    const request = { requestedAt: '2026-12-05T10:00:00.000Z' };
+    expect(updatesPageOffer({ ...quiet, request, attempt: finished })).toEqual({
+      updateNow: false,
+      commands: false,
+      running: true,
+      lastAttempt: null,
+    });
+  });
+
+  it('does not count a request as running while no helper reports to take it', () => {
+    const request = { requestedAt: '2026-12-05T10:00:00.000Z' };
+    expect(updatesPageOffer({ ...quiet, helper: 'missing', request })).toMatchObject({
+      running: false,
+      commands: true,
+    });
+  });
+
+  it('counts a request made during an attempt as handled by that attempt', () => {
+    const request = { requestedAt: '2026-12-05T09:01:00.000Z' };
+    expect(updatesPageOffer({ ...quiet, request, attempt: finished })).toMatchObject({
+      running: false,
+      updateNow: true,
+    });
+  });
+
+  it('shows the last finished attempt, with or without an update to offer', () => {
+    const failed: UpdateAttempt = { ...finished, result: 'backup-failed' };
+    expect(updatesPageOffer({ ...quiet, attempt: failed }).lastAttempt).toEqual(failed);
+    expect(
+      updatesPageOffer({ ...quiet, updateAvailable: false, attempt: finished }).lastAttempt,
+    ).toEqual(finished);
   });
 });

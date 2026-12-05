@@ -1,12 +1,14 @@
 // Settings → Updates API: the overview the page reads, the update preference,
 // Check now, which asks GitHub for the newest release (a stubbed fetch here)
-// and stores the answer, and closing the Update notice for a version.
+// and stores the answer, closing the Update notice for a version, and Update
+// now, which leaves an update request for the Update helper.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getDismissedUpdateVersion,
   getUpdateCheck,
   getUpdatePreference,
+  getUpdateRequest,
   updateUsageLimits,
 } from '@liedmotif/db';
 import {
@@ -27,6 +29,7 @@ vi.mock('@/lib/auth/session', () => ({
 const updates = await import('@/app/api/settings/updates/route');
 const updatesCheck = await import('@/app/api/settings/updates/check/route');
 const updatesDismiss = await import('@/app/api/settings/updates/dismiss/route');
+const updatesRun = await import('@/app/api/settings/updates/run/route');
 
 const skip = !TEST_DATABASE_URL;
 let testDb: TestDb;
@@ -58,6 +61,28 @@ function dismissNotice(body: unknown) {
       body: JSON.stringify(body),
     }),
   );
+}
+
+function updateNow() {
+  return updatesRun.POST(
+    new Request('http://localhost/api/settings/updates/run', { method: 'POST' }),
+  );
+}
+
+/** Stores `value` under `key` the way the Update helper writes it: SQL, no app code. */
+async function store(key: string, value: unknown) {
+  await testDb.pool.query(
+    `insert into app_settings (key, value) values ($1, $2::jsonb)
+     on conflict (key) do update set value = excluded.value`,
+    [key, JSON.stringify(value)],
+  );
+}
+
+/** A helper that reports now, and a newer release found by the last check. */
+async function helperReportsAndUpdateIsOut() {
+  await store('updateHelperSeenAt', new Date().toISOString().replace(/\.\d+Z$/, 'Z'));
+  githubRedirectsTo(`v${NEWER}`);
+  await checkNow();
 }
 
 function checkNow() {
@@ -126,7 +151,52 @@ describe.skipIf(skip)('GET /api/settings/updates', () => {
       releaseNotesUrl: null,
       helper: 'missing',
       helperSeenAt: null,
+      offer: { updateNow: false, commands: false, running: false, lastAttempt: null },
     });
+  });
+
+  it('shows the last attempt with its result', async () => {
+    const attempt = {
+      startedAt: '2026-12-05T09:00:00.000Z',
+      finishedAt: '2026-12-05T09:03:00.000Z',
+      result: 'backup-failed',
+      fromVersion: APP_VERSION,
+      toVersion: NEWER,
+    };
+    await store('updateAttempt', attempt);
+
+    expect((await (await get()).json()).data.offer.lastAttempt).toEqual(attempt);
+  });
+
+  it('reads a stored attempt that is not one the helper writes as no attempt', async () => {
+    for (const attempt of [
+      {
+        startedAt: 'yesterday',
+        finishedAt: null,
+        result: null,
+        fromVersion: null,
+        toVersion: null,
+      },
+      {
+        startedAt: '2026-12-05T09:00:00.000Z',
+        finishedAt: '2026-12-05T09:03:00.000Z',
+        result: 'exploded',
+        fromVersion: null,
+        toVersion: null,
+      },
+      {
+        startedAt: '2026-12-05T09:00:00.000Z',
+        finishedAt: '2026-12-05T09:03:00.000Z',
+        result: null,
+        fromVersion: null,
+        toVersion: null,
+      },
+      'running',
+    ]) {
+      await store('updateAttempt', attempt);
+      const { offer } = (await (await get()).json()).data;
+      expect(offer, JSON.stringify(attempt)).toMatchObject({ running: false, lastAttempt: null });
+    }
   });
 });
 
@@ -291,6 +361,54 @@ describe.skipIf(skip)('POST /api/settings/updates/dismiss', () => {
       expect(res.status, JSON.stringify(body)).toBe(400);
     }
     expect(await getDismissedUpdateVersion(testDb.db)).toBeNull();
+    expect(await getUpdateRequest(testDb.db)).toBeNull();
+  });
+});
+
+describe.skipIf(skip)('POST /api/settings/updates/run', () => {
+  it('leaves an update request for the helper and answers that an update is running', async () => {
+    await helperReportsAndUpdateIsOut();
+    const before = Date.now();
+
+    const res = await updateNow();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.offer).toEqual({
+      updateNow: false,
+      commands: false,
+      running: true,
+      lastAttempt: null,
+    });
+    const request = await getUpdateRequest(testDb.db);
+    expect(Date.parse(request!.requestedAt)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('refuses a second press while the helper has not taken the first request yet', async () => {
+    await helperReportsAndUpdateIsOut();
+    await updateNow();
+    const first = await getUpdateRequest(testDb.db);
+
+    const res = await updateNow();
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('conflict');
+    expect(await getUpdateRequest(testDb.db)).toEqual(first);
+  });
+
+  it('refuses while an attempt runs, and writes no request', async () => {
+    await helperReportsAndUpdateIsOut();
+    await store('updateAttempt', {
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      result: null,
+      fromVersion: APP_VERSION,
+      toVersion: null,
+    });
+
+    const res = await updateNow();
+
+    expect(res.status).toBe(409);
+    expect(await getUpdateRequest(testDb.db)).toBeNull();
   });
 });
 
@@ -306,9 +424,10 @@ describe.skipIf(skip)('Member access', () => {
       await savePreference({ preference: 'off' }),
       await checkNow(),
       await dismissNotice({ version: NEWER }),
+      await updateNow(),
     ];
 
-    expect(responses.map((res) => res.status)).toEqual([401, 401, 401, 401]);
+    expect(responses.map((res) => res.status)).toEqual([401, 401, 401, 401, 401]);
     for (const res of responses) expect((await res.json()).error.code).toBe('unauthorized');
     expect(fetch).not.toHaveBeenCalled();
     expect(await getUpdateCheck(testDb.db)).toEqual({
@@ -318,5 +437,6 @@ describe.skipIf(skip)('Member access', () => {
     });
     expect(await getUpdatePreference(testDb.db)).toBe('notify');
     expect(await getDismissedUpdateVersion(testDb.db)).toBeNull();
+    expect(await getUpdateRequest(testDb.db)).toBeNull();
   });
 });

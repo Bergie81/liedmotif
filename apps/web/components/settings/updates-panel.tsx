@@ -2,23 +2,27 @@
 
 // Settings → Updates, the live part: the running and the newest version, Check
 // now, the update preference, whether the Update helper on the server reports,
-// and how to update once a newer release is out.
-// Whether the Instance is up to date, or could not check, is a state on the
-// page; what one press of Check now found, or a saved preference, is a toast.
+// and how to update once a newer release is out: Update now while the helper
+// reports, the commands otherwise.
+// Whether the Instance is up to date, or could not check, whether an update
+// runs and how the last one ended are states on the page; what one press of
+// Check now or Update now did, or a saved preference, is a toast.
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
 import {
   LIEDMOTIF_REPOSITORY,
+  type FinishedUpdateAttempt,
   type UpdatePreference,
   type UpdatesOverview,
 } from '@liedmotif/shared';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DefinitionRows } from '@/components/settings/definition-rows';
 import { segmentedListClass, segmentedTriggerClass } from '@/components/ui/design-system';
 import { DocsLink } from '@/components/ui/docs-link';
-import { largeSecondaryButtonClass } from '@/components/ui/form-styles';
+import { largeSecondaryButtonClass, primaryButtonClass } from '@/components/ui/form-styles';
 import { apiFetch, apiFetchJson } from '@/lib/http/api-fetch';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
@@ -26,6 +30,7 @@ import type { SettingsStatus } from '@/lib/settings/settings-hub-model';
 import { formatBackupTime } from './backups-form-model';
 import {
   SettingsCard,
+  SettingsFeedback,
   SettingsFootnote,
   SettingsSection,
   SettingsStatusBadge,
@@ -33,6 +38,12 @@ import {
 
 const CHECK_KEY = 'update-check';
 const PREFERENCE_KEY = 'update-preference';
+const UPDATE_KEY = 'update-now';
+/**
+ * How often the page asks while an update runs. The app goes offline during
+ * it, so a failed ask only waits for the next one.
+ */
+const UPDATE_POLL_MS = 5_000;
 
 /** What the page offers; Install automatically needs the update helper on the host. */
 const PREFERENCE_CHOICES: {
@@ -109,6 +120,50 @@ function helperSummary(overview: UpdatesOverview): { status: SettingsStatus; det
   };
 }
 
+/** How the last attempt ended, as one state line; `runningVersion` is the version that answers now. */
+function LastAttempt({
+  attempt,
+  runningVersion,
+  timezone,
+}: {
+  attempt: FinishedUpdateAttempt;
+  runningVersion: string;
+  timezone: string;
+}) {
+  const at = formatBackupTime(attempt.finishedAt, timezone);
+  switch (attempt.result) {
+    case 'updated':
+      return (
+        <SettingsFeedback kind="success">
+          Updated to {attempt.toVersion ?? runningVersion} on {at}.
+        </SettingsFeedback>
+      );
+    case 'up-to-date':
+      return (
+        <SettingsFeedback kind="info">
+          The last update on {at} found nothing newer to install.
+        </SettingsFeedback>
+      );
+    case 'backup-failed':
+      return (
+        <SettingsFeedback kind="error">
+          The update on {at} did not start: the backup failed, so nothing changed. See{' '}
+          <Link href="/settings/backups" className="underline underline-offset-2">
+            Backups
+          </Link>
+          .
+        </SettingsFeedback>
+      );
+    case 'update-failed':
+      return (
+        <SettingsFeedback kind="error">
+          The update on {at} did not go through. Liedmotif {runningVersion} still runs. See{' '}
+          <DocsLink path="updates">the update guide</DocsLink>.
+        </SettingsFeedback>
+      );
+  }
+}
+
 function Command({ label, children }: { label: string; children: string }) {
   return (
     <div className="border-b border-line py-3 last:border-b-0">
@@ -125,6 +180,53 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
   const [overview, setOverview] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [savingPreference, setSavingPreference] = useState(false);
+  const [confirmingUpdate, setConfirmingUpdate] = useState(false);
+  const loadedVersion = initial.runningVersion;
+
+  const refresh = useCallback(async () => {
+    const result = await apiFetch<UpdatesOverview>('/api/settings/updates', { cache: 'no-store' });
+    if (!result.ok) return;
+    // The new release answers: load its page, not this one's code.
+    if (result.data.runningVersion !== loadedVersion) {
+      window.location.reload();
+      return;
+    }
+    setOverview(result.data);
+  }, [loadedVersion]);
+
+  const updateRunning = overview.offer.running;
+  useEffect(() => {
+    if (!updateRunning) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const poll = () => {
+      timer = setTimeout(async () => {
+        await refresh();
+        if (!stopped) poll();
+      }, UPDATE_POLL_MS);
+    };
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [updateRunning, refresh]);
+
+  async function updateNow() {
+    toast.dismiss(UPDATE_KEY);
+    const result = await apiFetch<UpdatesOverview>('/api/settings/updates/run', {
+      method: 'POST',
+    });
+    setConfirmingUpdate(false);
+    if (!result.ok) {
+      toast.error(result.message, { key: UPDATE_KEY });
+      // A refused request (an update already running) shows that update.
+      void refresh();
+      return;
+    }
+    setOverview(result.data);
+    toast.success('Update requested.', { key: UPDATE_KEY });
+  }
 
   async function savePreference(preference: UpdatePreference) {
     if (savingPreference || preference === overview.preference) return;
@@ -171,7 +273,7 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
     }
   }
 
-  const { check, timezone } = overview;
+  const { check, timezone, offer } = overview;
   const summary = statusSummary(overview);
   const helper = helperSummary(overview);
   const preferenceHint = PREFERENCE_CHOICES.find(
@@ -270,7 +372,41 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
           </SettingsCard>
         </SettingsSection>
 
-        {overview.updateAvailable ? (
+        {offer.running || offer.lastAttempt || offer.updateNow ? (
+          <SettingsSection title="Update">
+            <div className="space-y-3">
+              {offer.running ? (
+                <SettingsFeedback kind="info">
+                  An update is running. A backup is made first, then the app goes offline for about
+                  a minute while the new release starts. This page comes back by itself.
+                </SettingsFeedback>
+              ) : null}
+              {offer.lastAttempt ? (
+                <LastAttempt
+                  attempt={offer.lastAttempt}
+                  runningVersion={overview.runningVersion}
+                  timezone={timezone}
+                />
+              ) : null}
+              {offer.updateNow ? (
+                <>
+                  <p className="text-[12.5px] text-dim">
+                    Installs Liedmotif {check.newestVersion} on the server. A backup is made first.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingUpdate(true)}
+                    className={`${primaryButtonClass} w-full`}
+                  >
+                    Update Now
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </SettingsSection>
+        ) : null}
+
+        {offer.commands ? (
           <SettingsSection title="How to Update">
             <SettingsCard>
               <p className="mb-1 text-[12.5px] text-dim">
@@ -294,6 +430,15 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
           </SettingsSection>
         ) : null}
       </div>
+      {confirmingUpdate ? (
+        <ConfirmDialog
+          heading={`Update to ${check.newestVersion}?`}
+          body="The music stops for about a minute for everybody listening. A backup is made first, and the update starts only when it succeeds."
+          confirmLabel="Update Now"
+          onConfirm={updateNow}
+          onClose={() => setConfirmingUpdate(false)}
+        />
+      ) : null}
     </div>
   );
 }

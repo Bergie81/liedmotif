@@ -27,6 +27,7 @@ export {
   getUpdatePreference,
   getUpdateAttempt,
   getUpdateHelperSeenAt,
+  getUpdateRequest,
   upsertInstanceSettings,
   markSetupComplete,
   getUsageLimits,
