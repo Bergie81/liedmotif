@@ -497,23 +497,6 @@ export function CoverSheetContent<S extends CoverStatusBase>({
           <div className="mt-2 flex flex-col gap-2">
             {renderFields({ status, disabled: fieldsDisabled })}
           </div>
-          <button
-            type="button"
-            className={cn(primaryButtonClass, 'mt-3 w-full')}
-            disabled={generateDisabled}
-            data-testid="cover-generate"
-            onClick={startGeneration}
-          >
-            {status?.generating ? (
-              <>
-                <LiedmotifLoader /> Generating…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" /> Generate
-              </>
-            )}
-          </button>
           {blockedReason ? (
             <p className="mt-2 text-[12.5px] text-muted" data-testid="cover-blocked">
               {blockedReason}
@@ -527,15 +510,32 @@ export function CoverSheetContent<S extends CoverStatusBase>({
         </div>
       </SheetBody>
 
-      <div className="mt-5">
+      <div className="mt-5 flex gap-2">
         <button
           type="button"
-          className={cn(secondaryButtonClass, 'w-full')}
+          className={cn(secondaryButtonClass, 'flex-1')}
           disabled={working}
           onClick={onClose}
           data-testid="cover-close"
         >
           Close
+        </button>
+        <button
+          type="button"
+          className={cn(primaryButtonClass, 'flex-1')}
+          disabled={generateDisabled}
+          data-testid="cover-generate"
+          onClick={startGeneration}
+        >
+          {status?.generating ? (
+            <>
+              <LiedmotifLoader /> Generating…
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" /> Generate
+            </>
+          )}
         </button>
       </div>
     </SheetContent>
