@@ -127,24 +127,20 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
     const result = await apiFetch<UpdatesOverview>('/api/settings/updates/check', {
       method: 'POST',
     });
-    if (result.ok) {
-      setOverview(result.data);
-      if (result.data.updateAvailable) {
-        toast.info(`Liedmotif ${result.data.check.newestVersion} is available.`, {
-          key: CHECK_KEY,
-        });
-      } else {
-        toast.success('Liedmotif is up to date.', { key: CHECK_KEY });
-      }
-    } else {
-      // The failure was recorded, so the page re-reads it to show the state.
-      const current = await apiFetch<UpdatesOverview>('/api/settings/updates', {
-        cache: 'no-store',
-      });
-      if (current.ok) setOverview(current.data);
-      toast.error(result.message, { key: CHECK_KEY });
-    }
     setChecking(false);
+    if (!result.ok) {
+      toast.error(result.message, { key: CHECK_KEY });
+      return;
+    }
+    const checked = result.data;
+    setOverview(checked);
+    if (checked.checkFailed) {
+      toast.error('Could not reach GitHub. Try again later.', { key: CHECK_KEY });
+    } else if (checked.updateAvailable) {
+      toast.info(`Liedmotif ${checked.check.newestVersion} is available.`, { key: CHECK_KEY });
+    } else {
+      toast.success('Liedmotif is up to date.', { key: CHECK_KEY });
+    }
   }
 
   const { check, timezone } = overview;

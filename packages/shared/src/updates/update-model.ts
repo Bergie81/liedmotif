@@ -25,9 +25,14 @@ function isNewerRelease(a: [number, number, number], b: [number, number, number]
  * Instance on a hand-picked or local build is never told to move.
  */
 export function isUpdateAvailable(newest: string | null, running: string): boolean {
+  return newerRelease(newest, running) !== null;
+}
+
+/** `newest` parsed, when it is a finished release newer than `running`; else null. */
+function newerRelease(newest: string | null, running: string): [number, number, number] | null {
   const next = newest === null ? null : parseRelease(newest);
   const current = parseRelease(running);
-  return next !== null && current !== null && isNewerRelease(next, current);
+  return next !== null && current !== null && isNewerRelease(next, current) ? next : null;
 }
 
 /**
@@ -40,9 +45,10 @@ export function isUpdateNoticeShown(
   running: string,
   dismissed: string | null,
 ): boolean {
-  if (!isUpdateAvailable(newest, running)) return false;
+  const next = newerRelease(newest, running);
+  if (next === null) return false;
   const closed = dismissed === null ? null : parseRelease(dismissed);
-  return closed === null || isNewerRelease(parseRelease(newest!)!, closed);
+  return closed === null || isNewerRelease(next, closed);
 }
 
 /**

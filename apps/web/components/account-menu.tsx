@@ -33,14 +33,14 @@ export function AccountMenu({
   listener,
   mode,
   onToggleMode,
-  updateDotShown = false,
+  updateDotShown,
   expandedRail = false,
 }: {
   listener: Listener;
   mode: 'night' | 'light';
   onToggleMode: () => void;
   /** A newer release is out: a dot on the avatar and on the Settings entry. */
-  updateDotShown?: boolean;
+  updateDotShown: boolean;
   expandedRail?: boolean;
 }) {
   const { busy, signOut } = useSignOut();

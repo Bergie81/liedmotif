@@ -204,9 +204,8 @@ describe.skipIf(skip)('POST /api/settings/updates/check', () => {
     githubUnreachable();
     const res = await checkNow();
 
-    expect(res.status).toBe(502);
-    expect((await res.json()).error.message).toBe('Could not reach GitHub. Try again later.');
-    const { data } = await (await get()).json();
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
     expect(data).toMatchObject({
       check: { newestVersion: NEWER, checkedAt: good.checkedAt },
       updateAvailable: true,
@@ -226,8 +225,7 @@ describe.skipIf(skip)('POST /api/settings/updates/check', () => {
           }),
       ),
     );
-    expect((await checkNow()).status).toBe(502);
-    const { data } = await (await get()).json();
+    const { data } = await (await checkNow()).json();
     expect(data.check.newestVersion).toBeNull();
     expect(data.checkFailed).toBe(true);
   });

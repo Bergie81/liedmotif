@@ -104,6 +104,7 @@ const CHROME: AppChromeContextValue = {
   llmConfigured: false,
   themeMode: 'night',
   onToggleThemeMode: () => {},
+  updateDotShown: false,
   fetchChrome: () => new Promise(() => undefined),
 };
 

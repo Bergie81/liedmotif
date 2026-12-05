@@ -21,8 +21,8 @@ export interface AppChromeContextValue {
   llmConfigured: boolean;
   themeMode: 'night' | 'light';
   onToggleThemeMode: () => void;
-  /** A newer release is out: the Admin's dot on every Settings entry. Absent reads as no dot. */
-  updateDotShown?: boolean;
+  /** A newer release is out: the Admin's dot on every Settings entry. */
+  updateDotShown: boolean;
   /** The shell-owned chrome read, shared so a route change and a page's
    * own need for the active Session (the /player discovery) join ONE request
    * instead of firing identical concurrent ones. Every successful read also

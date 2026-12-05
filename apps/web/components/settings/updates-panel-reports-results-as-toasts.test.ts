@@ -38,13 +38,11 @@ const newer = overview({
   releaseNotesUrl: 'https://github.com/bergie81/liedmotif/releases/tag/v0.2.0',
 });
 
-/** Check now answers `answer`; a read answers with `current`. */
-function serve(current: UpdatesOverview, answer: Response) {
+/** Check now answers with `checked`. */
+function serve(checked: UpdatesOverview) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (_url: string, init?: RequestInit) =>
-      (init?.method ?? 'GET') === 'GET' ? Response.json({ ok: true, data: current }) : answer,
-    ),
+    vi.fn(async () => Response.json({ ok: true, data: checked })),
   );
 }
 
@@ -55,13 +53,7 @@ it('reports a check that could not reach GitHub, and shows it as a state', async
     check: { newestVersion: null, checkedAt: null, failedAt: '2026-12-05T08:00:00Z' },
     checkFailed: true,
   });
-  serve(
-    failed,
-    Response.json(
-      { ok: false, error: { message: 'Could not reach GitHub. Try again later.' } },
-      { status: 502 },
-    ),
-  );
+  serve(failed);
   render(h(UpdatesPanel, { initial: overview() }));
 
   fireEvent.click(checkNow());
@@ -78,7 +70,7 @@ it('reports a check that could not reach GitHub, and shows it as a state', async
 });
 
 it('shows a newer release with the update commands once Check now finds it', async () => {
-  serve(newer, Response.json({ ok: true, data: newer }));
+  serve(newer);
   render(h(UpdatesPanel, { initial: overview() }));
   expect(screen.queryByText(/releases\/latest\/download\/install\.sh/)).toBeNull();
 
@@ -100,7 +92,7 @@ it('says the Instance is up to date after a check that finds nothing newer', asy
     check: { newestVersion: '0.1.1', checkedAt: '2026-12-05T08:00:00Z', failedAt: null },
     releaseNotesUrl: 'https://github.com/bergie81/liedmotif/releases/tag/v0.1.1',
   });
-  serve(current, Response.json({ ok: true, data: current }));
+  serve(current);
   render(h(UpdatesPanel, { initial: overview() }));
 
   fireEvent.click(checkNow());

@@ -38,6 +38,7 @@ function renderForm(initial = defaultUsageLimits()) {
     llmConfigured: false,
     themeMode: 'night',
     onToggleThemeMode: () => {},
+    updateDotShown: false,
     fetchChrome,
   };
   render(

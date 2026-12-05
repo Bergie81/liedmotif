@@ -3,6 +3,7 @@
 // answer, the shell and start screen read the dot and the Update notice, and
 // the Admin closes the notice for a version.
 
+import { cache } from 'react';
 import {
   dismissUpdateNotice,
   getDismissedUpdateVersion,
@@ -47,20 +48,18 @@ export async function readUpdatesOverview(db: Database): Promise<UpdatesOverview
   return overviewOf(db, await getUpdateCheck(db));
 }
 
-/** Check now: one lookup, stored either way. `ok` is whether GitHub answered. */
-export async function checkForUpdateNow(
-  db: Database,
-): Promise<{ ok: boolean; overview: UpdatesOverview }> {
-  const lookup = await lookupNewestRelease();
-  return { ok: lookup.ok, overview: await overviewOf(db, await recordUpdateCheck(db, lookup)) };
+/** Check now: one lookup, stored either way; `checkFailed` says whether GitHub answered. */
+export async function checkForUpdateNow(db: Database): Promise<UpdatesOverview> {
+  return overviewOf(db, await recordUpdateCheck(db, await lookupNewestRelease()));
 }
 
 /**
  * What the app shows the Admin outside Settings → Updates: the dot on the
  * Settings entry, and the version the Update notice names (null while it is
- * hidden). The caller shows them to the Admin only.
+ * hidden). The caller shows them to the Admin only. Once per request: the app
+ * layout and the start screen both ask.
  */
-export async function readUpdateSignals(
+export const readUpdateSignals = cache(async function readUpdateSignals(
   db: Database,
 ): Promise<{ dotShown: boolean; noticeVersion: string | null }> {
   const [{ newestVersion }, dismissedVersion] = await Promise.all([
@@ -73,7 +72,7 @@ export async function readUpdateSignals(
       ? newestVersion
       : null,
   };
-}
+});
 
 /** Close the Update notice for `version`; the dot and the hub label stay. */
 export async function dismissUpdateNoticeFor(

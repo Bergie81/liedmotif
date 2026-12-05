@@ -72,6 +72,7 @@ const CHROME: AppChromeContextValue = {
   llmConfigured: false,
   themeMode: 'night',
   onToggleThemeMode: () => {},
+  updateDotShown: false,
   fetchChrome: () => new Promise(() => {}),
 };
 const mount = (props: { skipProfile?: boolean; initialProposal?: SurpriseProposal | null } = {}) =>

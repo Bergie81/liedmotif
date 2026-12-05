@@ -30,6 +30,7 @@ function chromeFor(viewerRole: AppChromeContextValue['viewerRole']): AppChromeCo
     llmConfigured: false,
     themeMode: 'night',
     onToggleThemeMode: () => {},
+    updateDotShown: false,
     fetchChrome: () => new Promise(() => {}),
   };
 }

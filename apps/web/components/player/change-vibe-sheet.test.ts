@@ -57,6 +57,7 @@ function chromeValue(
     listener: { name: 'Test', email: 'test@example.test', artistName: null, imageUrl: null },
     themeMode: 'night',
     onToggleThemeMode: noop,
+    updateDotShown: false,
     fetchChrome: () => new Promise(() => {}),
     viewerRole,
   };
