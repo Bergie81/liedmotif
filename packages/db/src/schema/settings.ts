@@ -65,6 +65,14 @@ export const APP_SETTINGS_KEYS = {
    * key name and its format are part of that script too.
    */
   updateHelperSeenAt: 'updateHelperSeenAt',
+  /**
+   * The latest update request (`UpdateRequest`). The Update helper reads it
+   * through the Compose Postgres container like `updateHelperSeenAt`: an
+   * update is due when it is newer than `updateAttempt`.
+   */
+  updateRequest: 'updateRequest',
+  /** The Update helper's last attempt (`UpdateAttempt`), written only by the helper. */
+  updateAttempt: 'updateAttempt',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

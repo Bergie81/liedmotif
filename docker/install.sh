@@ -182,9 +182,23 @@ as_root() {
 random_base64() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
 random_hex() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
 
+# The `uid:gid` that owns a file (GNU `stat`, else the BSD spelling).
+owner_of() { stat -c '%u:%g' "$1" 2>/dev/null || stat -f '%u:%g' "$1"; }
+
+# Gives the file `$2` the owner and mode of `$1`. Root runs this installer for
+# the update helper on an install another user made, and that user's next run
+# by hand must still read and replace what root wrote.
+copy_owner_and_mode() {
+  local mode
+  mode=$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1")
+  chmod "$mode" "$2"
+  [ "$(id -u)" -ne 0 ] || chown "$(owner_of "$1")" "$2"
+}
+
 # Sets KEY=value in an env file: replaces the last active line (the one Compose
 # reads), else the commented `#KEY=` placeholder, else appends. The value travels
-# through the environment, never argv, so `ps` cannot show a secret.
+# through the environment, never argv, so `ps` cannot show a secret. The file
+# keeps its owner and mode.
 set_env() {
   local file=$1 key=$2 value=$3 match='' tmp
   if grep -q "^$key=" "$file"; then
@@ -200,7 +214,7 @@ set_env() {
     { print }
     END { if (match_ == "") print line }
   ' "$file" "$file" >"$tmp"
-  chmod 600 "$tmp"
+  copy_owner_and_mode "$file" "$tmp"
   mv "$tmp" "$file"
 }
 
@@ -214,6 +228,19 @@ env_value() {
 }
 
 # --- steps -----------------------------------------------------------------
+
+# One install or update of a folder at a time: a run by hand and one the update
+# helper starts take the same lock, on the install folder itself, on file
+# descriptor 9. The helper holds it while it runs this installer and hands its
+# descriptor down, so the run it started goes ahead. Only an update needs it: a
+# first install has no helper yet. Without `flock` nothing is locked.
+lock_install() {
+  [ "$UPDATE" = true ] && command -v flock >/dev/null 2>&1 || return 0
+  [ /dev/fd/9 -ef "$DIR" ] || exec 9<"$DIR"
+  flock -n 9 ||
+    fail "another Liedmotif install or update is running in $DIR. Nothing was changed." \
+      "wait until it has finished (an update from the app logs to 'journalctl -u $UPDATE_HELPER_UNIT'), then run the same command again."
+}
 
 # The images exist for amd64 and arm64 only. `getconf` catches 32-bit Raspberry
 # Pi OS, whose 64-bit kernel makes `uname -m` say aarch64.
@@ -430,6 +457,9 @@ download_release() {
       "check that $TAG is listed at https://github.com/$REPO/releases, then run the same command again."
   tar -xzf "$TMP/release.tar.gz" --strip-components=1 -C "$DIR" ||
     fail "could not unpack the release into $DIR." "check the free disk space (df -h), then run the same command again."
+  # Root's tar gives every file the archive's owner; the folder's owner must be
+  # able to replace them on a later run by hand.
+  [ "$(id -u)" -ne 0 ] || chown -R "$(owner_of "$DIR")" "$DIR"
 }
 
 # The files a release tarball holds, from a working copy: never its git data,
@@ -821,15 +851,25 @@ verify() {
 
 # The Update helper: docker/update-helper.sh, which every release carries,
 # run as root once a minute by a systemd timer. It reaches the app only through
-# the database, in the Compose Postgres container. Every run rewrites both units
-# and restarts the timer alone: a timer restart leaves a helper run in progress
+# the database, in the Compose Postgres container. The service runs root's own
+# copy of the script, written beside the units, so root never runs a file the
+# user who installed can edit. Every run rewrites the copy and both units and
+# restarts the timer alone: a timer restart leaves a helper run in progress
 # alone, and the run may be the one that started this installer. A oneshot
 # service is never started again while it runs, so runs never overlap, and it
 # has no start timeout, so a slow pull or worker drain is never cut short. The
 # app is already running here, so a failure only warns.
 install_update_helper() {
+  local units="$ETC/systemd/system" helper="$ETC/systemd/system/$UPDATE_HELPER_UNIT.sh"
   if [ -n "$SOURCE_DIR" ]; then
     step "Skipping the update helper: an install from a source checkout updates with its own commands"
+    # A release install that moved to a checkout keeps no helper of its own:
+    # an update from the app would put the release back.
+    if [ -f "$units/$UPDATE_HELPER_UNIT.timer" ]; then
+      (as_root systemctl disable --now "$UPDATE_HELPER_UNIT.timer" </dev/null) ||
+        warn "could not turn off the update helper of the release install." \
+          "Run 'sudo systemctl disable --now $UPDATE_HELPER_UNIT.timer'."
+    fi
     return 0
   fi
   if [ ! -d "$RUN/systemd/system" ]; then
@@ -839,19 +879,22 @@ install_update_helper() {
   step "Setting up the update helper"
   # A subshell, so a root step that cannot run (`fail` exits) only ends it.
   (
-    {
-      printf '%s\n' \
-        '# Written by the Liedmotif installer (docker/install.sh): the update helper,' \
-        '# run once a minute by its timer.' \
-        '[Unit]' \
-        'Description=Liedmotif update helper' \
-        'After=docker.service' \
-        '' \
-        '[Service]' \
-        'Type=oneshot' \
-        'TimeoutStartSec=infinity'
-      printf 'ExecStart=/bin/bash "%s"\n' "$DIR/docker/update-helper.sh"
-    } | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.service" &&
+    write_system_file "$helper" <"$DIR/docker/update-helper.sh" &&
+      as_root chown root:root "$helper" &&
+      as_root chmod 644 "$helper" &&
+      {
+        printf '%s\n' \
+          '# Written by the Liedmotif installer (docker/install.sh): the update helper,' \
+          '# run once a minute by its timer.' \
+          '[Unit]' \
+          'Description=Liedmotif update helper' \
+          'After=docker.service' \
+          '' \
+          '[Service]' \
+          'Type=oneshot' \
+          'TimeoutStartSec=infinity'
+        printf 'ExecStart=/bin/bash "%s" "%s"\n' "$helper" "$DIR"
+      } | write_system_file "$units/$UPDATE_HELPER_UNIT.service" &&
       printf '%s\n' \
         '# Written by the Liedmotif installer (docker/install.sh).' \
         '[Unit]' \
@@ -861,7 +904,7 @@ install_update_helper() {
         'OnCalendar=minutely' \
         '' \
         '[Install]' \
-        'WantedBy=timers.target' | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.timer" &&
+        'WantedBy=timers.target' | write_system_file "$units/$UPDATE_HELPER_UNIT.timer" &&
       {
         as_root systemctl daemon-reload &&
           as_root systemctl enable "$UPDATE_HELPER_UNIT.timer" &&
@@ -921,6 +964,7 @@ main() {
   trap 'rm -rf "$TMP"' EXIT
   preflight
   choose_mode
+  lock_install
   check_dns
   ensure_docker
   check_other_install

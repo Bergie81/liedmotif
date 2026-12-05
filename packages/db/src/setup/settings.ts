@@ -7,10 +7,12 @@
 // (the Admin's price per Track / Cover), `backupSchedule` / `backupRequest`
 // (instance backups), `assistant` (the Assistant access every Member starts
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
-// `updateDismissedVersion`, `updateHelperSeenAt`, and `instanceAlerts`. Defaults are merged on read. Writes
-// patch the stored jsonb rather than restating it, except the two that replace a
-// whole value: `backupRequest`, and `instanceAlerts`, where a recovery removes keys
-// a patch could not.
+// `updateDismissedVersion`, `updateHelperSeenAt`, `updateRequest` /
+// `updateAttempt` (updates through the Update helper), and `instanceAlerts`.
+// Defaults are merged on read. Writes patch the stored jsonb rather than
+// restating it, except the ones that replace a whole value: `backupRequest`,
+// `updateRequest`, and `instanceAlerts`, where a recovery removes keys a patch
+// could not.
 
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -27,8 +29,10 @@ import {
   type MembersPool,
   type ReleaseLookup,
   type UnitCosts,
+  type UpdateAttempt,
   type UpdateCheck,
   type UpdatePreference,
+  type UpdateRequest,
 } from '@liedmotif/shared';
 import type { Database } from '../client';
 import type { DbOrTx } from '../transactions';
@@ -255,4 +259,16 @@ export async function dismissUpdateNotice(db: Database, version: string): Promis
 export async function getUpdateHelperSeenAt(db: DbOrTx): Promise<string | null> {
   const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateHelperSeenAt);
   return typeof stored === 'string' ? stored : null;
+}
+
+/** Ask the Update helper to update to the newest release; it picks the request up within a minute. */
+export async function requestUpdate(db: Database, at: Date = new Date()): Promise<UpdateRequest> {
+  const request: UpdateRequest = { requestedAt: at.toISOString() };
+  await writeSetting(db, APP_SETTINGS_KEYS.updateRequest, request);
+  return request;
+}
+
+/** The Update helper's last attempt; `null` before its first. */
+export async function getUpdateAttempt(db: DbOrTx): Promise<UpdateAttempt | null> {
+  return readSetting<UpdateAttempt>(db, APP_SETTINGS_KEYS.updateAttempt);
 }

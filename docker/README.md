@@ -58,13 +58,19 @@ rather than prompting (`sudo -n`).
 
 Web and worker have no access to Docker, on purpose, so the app cannot update
 its own install. The **update helper** does it on the host:
-`docker/update-helper.sh` from the install folder, run as root once a minute
-by two units the installer writes on every run of a release install, on a
-machine that runs systemd (`/run/systemd/system` exists):
+`docker/update-helper.sh`, run as root once a minute for the install folder by
+units the installer writes on every run of a release install, on a machine
+that runs systemd (`/run/systemd/system` exists):
 
+- `/etc/systemd/system/liedmotif-update-helper.sh`: root's own copy of the
+  release's `docker/update-helper.sh` (`root:root`, mode `644`), rewritten on
+  every run. The service runs this copy, never the file in the install folder,
+  so root never runs a script the user who installed can edit.
 - `/etc/systemd/system/liedmotif-update-helper.service`: `Type=oneshot` with
-  `TimeoutStartSec=infinity`. systemd never starts a oneshot service again
-  while it runs, so runs never overlap, and a slow run is never cut short.
+  `TimeoutStartSec=infinity`, running
+  `/bin/bash /etc/systemd/system/liedmotif-update-helper.sh <install folder>`.
+  systemd never starts a oneshot service again while it runs, so runs never
+  overlap, and a slow run is never cut short.
 - `/etc/systemd/system/liedmotif-update-helper.timer`: `OnCalendar=minutely`,
   enabled and restarted by every installer run. Restarting the timer leaves a
   helper run in progress alone; the installer never restarts the service.
@@ -74,11 +80,51 @@ Each run reports that the helper is alive: it writes the time to the
 `docker compose exec -T postgres psql` as the Postgres container's own user
 over its local socket. So the helper needs no port, password or mount of its
 own. Settings → Updates shows the helper as present when it reported within
-the last 5 minutes, and otherwise as not reporting or not installed. Its
-output goes to the journal: `journalctl -u liedmotif-update-helper`.
+the last 5 minutes, and otherwise as not reporting or not installed.
+
+The same run reads whether an update is due: the `updateRequest` key (only the
+time it was made) is newer than the helper's last attempt (`updateAttempt`:
+its end, or its start while it has none). A request made while an attempt runs
+counts as handled by it. When one is due, the helper:
+
+1. records the attempt as started, with the installed version
+   (`LIEDMOTIF_VERSION` in `.env`);
+2. looks up the newest release the way the installer does (GitHub's
+   `releases/latest` redirect, never a prerelease). It goes on only when that
+   is newer than the installed version and the installed version is a plain
+   `X.Y.Z`; otherwise the result is `up-to-date` and nothing changes;
+3. asks the backup sidecar for a Backup, as Back up now does (the
+   `backupRequest` key), and reads the sidecar's `status.json` until a
+   complete Backup newer than the attempt is there. When it fails, or none
+   comes within 5 minutes (counted again while the sidecar shows a running
+   Backup making progress), the result is `backup-failed`, the installer
+   never runs and the app keeps running;
+4. downloads that release's `install.sh` and runs it as
+   `install.sh --dir <install folder> --version vX.Y.Z --unattended`: the
+   installer's usual update path (pull, stop, migrate, start, health check),
+   with no person to wait for;
+5. records the result: `updated`, or `update-failed` when the installer fails
+   or the release cannot be looked up or downloaded.
+
+The helper takes nothing from the app but "please update": no version, flag or
+command. The attempt in `app_settings` holds only its start, end, result and
+the from- and to-version. Everything else, the installer's output included,
+goes to the journal: `journalctl -u liedmotif-update-helper`.
+
+An update from the helper and an installer run by hand never overlap: both
+take a `flock` on the install folder, and the helper hands its lock down to
+the installer it starts. An update request that finds the folder locked waits
+for the next minute; a run by hand that finds it locked stops with "another
+Liedmotif install or update is running" before it changes anything.
+
+The helper runs the installer as root, but the install stays the user's:
+root's run gives the unpacked release files the install folder's owner, and
+`.env` keeps its owner and mode when the installer moves `LIEDMOTIF_VERSION`,
+so the next run by hand works as before.
 
 The installer skips the helper, in one printed line, on a machine without
-systemd and for an install from a source checkout (`LIEDMOTIF_SOURCE_DIR`).
+systemd and for an install from a source checkout (`LIEDMOTIF_SOURCE_DIR`); a
+release install that moves to a checkout gets its helper timer turned off.
 When the timer cannot be turned on, it only warns: the app is already running
 by then. An existing install gets the helper the next time the installer runs.
 

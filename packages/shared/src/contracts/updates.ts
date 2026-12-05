@@ -1,8 +1,9 @@
 // In-app updates: the Admin's update preference, what the Instance last
 // learned about the newest Liedmotif release (`updateCheck` in `app_settings`),
 // the release the Admin closed the Update notice for
-// (`updateDismissedVersion`), and when the Update helper on the host last
-// reported (`updateHelperSeenAt`). Whether an update is available is never stored:
+// (`updateDismissedVersion`), when the Update helper on the host last
+// reported (`updateHelperSeenAt`), the update request (`updateRequest`) and the
+// helper's last attempt (`updateAttempt`). Whether an update is available is never stored:
 // it is computed at read time against the running version
 // (`isUpdateAvailable`), so it turns false by itself once the Instance runs the
 // newest release.
@@ -37,6 +38,42 @@ export const DEFAULT_UPDATE_CHECK: UpdateCheck = {
  * - `missing`: it never reported; no installer set it up on this host.
  */
 export type UpdateHelperState = 'present' | 'silent' | 'missing';
+
+/**
+ * An update request, stored under `updateRequest`: the time Update now was
+ * pressed, and nothing else. The Update helper takes only "please update" from
+ * it: never a version, a flag or a command.
+ */
+export interface UpdateRequest {
+  /** ISO-8601 timestamp. */
+  requestedAt: string;
+}
+
+/**
+ * How the Update helper's last attempt ended. Fixed words, never tool output:
+ * - `updated`: the newest release is installed and answers.
+ * - `up-to-date`: the newest release is not newer than the installed one, or
+ *   the install is not a plain `X.Y.Z` release; nothing changed.
+ * - `backup-failed`: the Backup before the update failed; the installer never
+ *   ran and the app kept running.
+ * - `update-failed`: the newest release could not be looked up or installed.
+ */
+export const UPDATE_RESULTS = ['updated', 'up-to-date', 'backup-failed', 'update-failed'] as const;
+export type UpdateResult = (typeof UPDATE_RESULTS)[number];
+
+/**
+ * The Update helper's last attempt, stored under `updateAttempt` and written
+ * only by the helper (`docker/update-helper.sh`). `finishedAt` and `result`
+ * are null while it runs; `toVersion` is the newest release it found, null
+ * when the lookup failed. Times are UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+ */
+export interface UpdateAttempt {
+  startedAt: string;
+  finishedAt: string | null;
+  result: UpdateResult | null;
+  fromVersion: string | null;
+  toVersion: string | null;
+}
 
 /**
  * The Admin's update preference, stored under `updatePreference`:

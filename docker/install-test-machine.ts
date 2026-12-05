@@ -10,7 +10,7 @@ import { onTestFinished } from 'vitest';
  * `docker/install.sh`, the one-command installer, run under `bash` against stubs
  * of every system command it drives (`uname`, `getconf`, `free`, `findmnt`,
  * `id`, `sudo`, `curl`, `docker`, `tailscale`, `apt-get`, `sysctl`,
- * `systemctl`) and a temp install directory and `/etc`. The stubs log each call
+ * `systemctl`, `chown`) and a temp install directory and `/etc`. The stubs log each call
  * so a test can assert what was installed, downloaded and started. The stubbed
  * `docker` keeps the machine's containers: `compose up` adds the stack's, labeled
  * with its Compose project and folder as Compose labels them, and `ps` lists
@@ -122,6 +122,13 @@ export interface Machine {
   /** Stands in for `/etc`. */
   etcDir: string;
   run: (...args: string[]) => Promise<{ code: number | null; output: string }>;
+  /**
+   * Runs the installer as the update helper starts it: from a process that
+   * holds a lock on the install folder on file descriptor 9.
+   */
+  runHoldingLock: (...args: string[]) => Promise<{ code: number | null; output: string }>;
+  /** Runs the installer from `checkout` (`LIEDMOTIF_SOURCE_DIR`), whatever `fromCheckout` says. */
+  runFromCheckout: (...args: string[]) => Promise<{ code: number | null; output: string }>;
   calls: () => Promise<string[]>;
   /** The `docker compose` calls after the first `since` calls of any kind. */
   composeCalls: (since?: number) => Promise<string[]>;
@@ -147,6 +154,8 @@ export interface Machine {
   setDnsA: (records: string[]) => Promise<void>;
   /** Puts a container on the machine, as another install would have. */
   addContainer: (container: Container) => Promise<void>;
+  /** Runs every later installer run as root, as the update helper runs it. */
+  becomeRoot: () => Promise<void>;
   envFile: () => Promise<string>;
   env: () => Promise<Record<string, string>>;
 }
@@ -211,6 +220,7 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
   // One line per container: project, `running` or `exited`, then its folder, last
   // because it may be empty.
   const containersFile = join(root, 'containers');
+  const rootFile = join(root, 'root');
 
   await copyFile(ENV_EXAMPLE, join(release, '.env.example'));
   await copyFile(CADDYFILE, join(release, 'Caddyfile'));
@@ -299,8 +309,8 @@ echo 'Mem:     ${memMiB}         900        5000          20        1900        
 echo 'Swap:             0           0           0'`,
     findmnt: `echo '${rootSource}'`,
     // `id -u` / `id -g`: a normal user, as the installer is meant to run, even
-    // when the tests run as root.
-    id: `echo 1000`,
+    // when the tests run as root; root once `becomeRoot` was called.
+    id: `[ -f '${rootFile}' ] && echo 0 || echo 1000`,
     // Like the real one, it resets the environment.
     sudo: `echo "sudo $*" >>'${callsFile}'
 if [ "$1" = -n ]; then
@@ -368,6 +378,9 @@ EOF
     ;;
 esac`,
     'apt-get': `echo "apt-get $*" >>'${callsFile}'`,
+    // Logged only: the tests never run as root, so a real one could not give a
+    // file to root or to another user.
+    chown: `echo "chown $*" >>'${callsFile}'`,
     sysctl: `echo "sysctl $*" >>'${callsFile}'`,
     systemctl: `echo "systemctl $*" >>'${callsFile}'
 if [ -f '${systemctlFails}' ] && printf '%s\\n' "$*" | grep -qF -f '${systemctlFails}'; then
@@ -452,6 +465,12 @@ esac`,
     checkout: release,
     etcDir,
     run: (...args) => runInstaller(env, ['--dir', installDir, ...args]),
+    runFromCheckout: (...args) =>
+      runInstaller({ ...env, LIEDMOTIF_SOURCE_DIR: release }, ['--dir', installDir, ...args]),
+    runHoldingLock: async (...args) => {
+      await mkdir(installDir, { recursive: true });
+      return runInstaller(env, ['--dir', installDir, ...args], installDir);
+    },
     calls,
     composeCalls: async (since = 0) =>
       (await calls()).slice(since).filter((call) => /^docker compose (?!version)/.test(call)),
@@ -471,6 +490,7 @@ esac`,
     setDnsA: (records) => writeFile(dnsAFile, lines(records)),
     addContainer: ({ project = 'liedmotif', workingDir = '', running = true }) =>
       appendFile(containersFile, `${project}\t${running ? 'running' : 'exited'}\t${workingDir}\n`),
+    becomeRoot: () => writeFile(rootFile, ''),
     envFile,
     env: async () => parseEnv(await envFile()),
   };
@@ -496,9 +516,20 @@ function lines(values: string[]): string {
 function runInstaller(
   env: Record<string, string>,
   args: string[],
+  heldLock?: string,
 ): Promise<{ code: number | null; output: string }> {
+  const command = heldLock
+    ? [
+        '-c',
+        'exec 9<"$1" && flock -n 9 && shift && exec bash "$@"',
+        'bash',
+        heldLock,
+        INSTALL_SCRIPT,
+        ...args,
+      ]
+    : [INSTALL_SCRIPT, ...args];
   return new Promise((resolve, reject) => {
-    const child = spawn('bash', [INSTALL_SCRIPT, ...args], {
+    const child = spawn('bash', command, {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
