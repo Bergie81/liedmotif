@@ -73,22 +73,22 @@ export async function readUpdatesOverview(db: Database): Promise<UpdatesOverview
 }
 
 /**
- * Save the update preference. Install automatically is refused (`saved:
- * false`) while the Update helper does not report: no helper would carry out
- * the request the worker writes.
+ * Save the update preference and return the overview. Install automatically
+ * is refused (`null`) while the Update helper does not report: no helper would
+ * carry out the request the worker writes.
  */
 export async function saveUpdatePreference(
   db: Database,
   preference: UpdatePreference,
-): Promise<{ saved: boolean; overview: UpdatesOverview }> {
+): Promise<UpdatesOverview | null> {
   if (
     preference === 'automatic' &&
     updateHelperState(await getUpdateHelperSeenAt(db), new Date()) !== 'present'
   ) {
-    return { saved: false, overview: await readUpdatesOverview(db) };
+    return null;
   }
   await setUpdatePreference(db, preference);
-  return { saved: true, overview: await readUpdatesOverview(db) };
+  return readUpdatesOverview(db);
 }
 
 /** Check now: one lookup, stored either way; `checkFailed` says whether GitHub answered. */

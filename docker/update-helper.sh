@@ -190,14 +190,14 @@ newest_release() {
   printf '%s' "$tag"
 }
 
-# One field of the backup sidecar's `status.json` (docker/backup.sh writes it
-# one key per line): `$2` of the object `$1`, or the top-level `$2` when `$1`
+# One field of the backup sidecar's `status.json` `$1` (docker/backup.sh writes
+# it one key per line): `$3` of the object `$2`, or the top-level `$3` when `$2`
 # is empty.
 status_field() {
-  if [ -n "$1" ]; then
-    sed -n "s/^ *\"$1\": {.*\"$2\": \"*\([^\",} ]*\)\"*.*/\1/p" <<<"$status" | head -n 1
+  if [ -n "$2" ]; then
+    sed -n "s/^ *\"$2\": {.*\"$3\": \"*\([^\",} ]*\)\"*.*/\1/p" <<<"$1" | head -n 1
   else
-    sed -n "s/^ *\"$2\": \"*\([^\",} ]*\)\"*.*/\1/p" <<<"$status" | head -n 1
+    sed -n "s/^ *\"$3\": \"*\([^\",} ]*\)\"*.*/\1/p" <<<"$1" | head -n 1
   fi
 }
 
@@ -210,14 +210,14 @@ wait_for_backup() {
   local since=$1 deadline=$((SECONDS + BACKUP_PATIENCE)) status started running checked seen=''
   while :; do
     if status=$(compose exec -T backup cat /backups/status.json); then
-      started=$(status_field lastAttempt startedAt)
+      started=$(status_field "$status" lastAttempt startedAt)
       if [ -n "$started" ] && ! [[ $started < $since ]]; then
-        [ "$(status_field lastAttempt ok)" = true ] && return 0
-        log "the backup failed: $(status_field lastAttempt error)"
+        [ "$(status_field "$status" lastAttempt ok)" = true ] && return 0
+        log "the backup failed: $(status_field "$status" lastAttempt error)"
         return 1
       fi
-      running=$(status_field running startedAt)
-      checked=$(status_field '' checkedAt)
+      running=$(status_field "$status" running startedAt)
+      checked=$(status_field "$status" '' checkedAt)
       if [ -n "$running" ] && [ "$checked" != "$seen" ]; then
         seen=$checked
         deadline=$((SECONDS + BACKUP_PATIENCE))

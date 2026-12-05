@@ -115,6 +115,11 @@ export function limitWindowStarts(now: Date, resetTimezone: string): LimitWindow
   };
 }
 
+/** The wall-clock hour (0–23) of `now` in `resetTimezone`, read the way the limit windows read it. */
+export function localHour(now: Date, resetTimezone: string): number {
+  return partsOf(resetFormatter(resetTimezone), now).hour;
+}
+
 /** The day `now` falls in, as `resetTimezone` sees it. */
 export interface LimitDay {
   /** The local calendar date, `YYYY-MM-DD`: the key a per-day count is kept under. */

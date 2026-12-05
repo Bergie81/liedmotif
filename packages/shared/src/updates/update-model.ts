@@ -10,6 +10,7 @@ import type {
   UpdateRequest,
   UpdatesPageOffer,
 } from '../contracts/updates';
+import { localHour } from '../limits/window';
 
 /** A finished release: plain `X.Y.Z`, optionally tag-style with a leading `v`. */
 const RELEASE_VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -157,19 +158,6 @@ const NIGHT_UNTIL_HOUR = 6;
 /** Nobody counts as listening once the last Track played this long ago. */
 const QUIET_AFTER_MS = 15 * 60_000;
 
-/** The wall-clock hour of `now` in `timezone`; UTC for an unknown timezone, as the limit windows read it. */
-function hourIn(timezone: string, now: Date): number {
-  const read = (timeZone: string) =>
-    Number(
-      new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now),
-    );
-  try {
-    return read(timezone.trim() || 'UTC');
-  } catch {
-    return read('UTC');
-  }
-}
-
 /**
  * Whether the worker should request an automatic update now: Install
  * automatically is on, Update now is offered (`updatesPageOffer`: an update is
@@ -189,7 +177,7 @@ export function isAutomaticUpdateDue(input: {
   lastTrackPlayedAt: Date | null;
   generationInFlight: boolean;
 }): boolean {
-  const hour = hourIn(input.timezone, input.now);
+  const hour = localHour(input.now, input.timezone);
   const next = parseRelease(input.newestVersion);
   const lastAutomatic = parseRelease(input.lastAutomaticVersion);
   const played = input.lastTrackPlayedAt?.getTime();

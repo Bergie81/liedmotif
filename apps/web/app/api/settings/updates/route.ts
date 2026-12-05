@@ -27,8 +27,8 @@ export async function PUT(request: Request) {
   );
   if (input instanceof NextResponse) return input;
 
-  const { saved, overview } = await saveUpdatePreference(getDb(), input.preference);
-  if (!saved) {
+  const overview = await saveUpdatePreference(getDb(), input.preference);
+  if (!overview) {
     return apiError('conflict', 'Install Automatically needs the update helper on the server.');
   }
   return apiOk(overview);
