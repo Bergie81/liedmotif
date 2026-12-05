@@ -17,6 +17,9 @@
 #                     certificate, and Tailscale is never touched
 #   --version <tag>   the release to install (default: the latest release)
 #   --dir <path>      install directory (default: /opt/liedmotif)
+#   --unattended      for a run nobody watches: a step that would wait for a
+#                     person (a Tailscale sign-in, a sudo password) fails
+#                     instead, before the app is stopped or `.env` is touched
 #
 # Environment (for slow machines and tests):
 #   LIEDMOTIF_HEALTH_TIMEOUT   seconds to wait for the app to answer (default 300)
@@ -51,6 +54,7 @@ DOMAIN=''
 VERSION=''
 TAG=''
 DIR=$DEFAULT_DIR
+UNATTENDED=false
 # Set when this run finds an existing `.env`: the run is an update.
 UPDATE=false
 # How the app is served: `tailnet` (this machine's tailnet name and address),
@@ -90,12 +94,13 @@ fail() {
 
 usage() {
   cat <<EOF
-Usage: install.sh [--domain <name>] [--version <tag>] [--dir <path>]
+Usage: install.sh [--domain <name>] [--version <tag>] [--dir <path>] [--unattended]
 
   (no --domain)     serve Liedmotif to your tailnet at this machine's *.ts.net name
   --domain <name>   serve this public domain instead, e.g. music.example.com
   --version <tag>   the release to install (default: the latest release)
   --dir <path>      install directory (default: $DEFAULT_DIR)
+  --unattended      fail instead of waiting for a person (for a run nobody watches)
 EOF
 }
 
@@ -111,6 +116,7 @@ parse_args() {
         esac
         shift 2
         ;;
+      --unattended) UNATTENDED=true; shift ;;
       -h | --help) usage; exit 0 ;;
       *) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
@@ -147,9 +153,15 @@ parse_args() {
 }
 
 # Root runs everything directly; anyone else goes through sudo for root steps.
+# An unattended run never lets sudo ask for a password.
 as_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
+  elif [ "$UNATTENDED" = true ] && command -v sudo >/dev/null 2>&1; then
+    sudo -n true 2>/dev/null ||
+      fail "this step needs root, and an unattended run cannot type a sudo password." \
+        "run it as root, or allow this user sudo without a password."
+    sudo -n "$@"
   elif command -v sudo >/dev/null 2>&1; then
     sudo "$@"
   else
@@ -496,6 +508,9 @@ ensure_tailscale() {
   case $status in
     *'"BackendState":"Running"'*) ;;
     *)
+      [ "$UNATTENDED" = false ] ||
+        fail "this machine is not signed in to Tailscale, and an unattended run cannot wait for the sign-in. Nothing was stopped." \
+          "sign in with 'sudo tailscale up' (open the link it prints on any device), then run the same command again."
       say "This machine is not signed in to Tailscale yet. Open the link below on any"
       say "device and sign in; the installer waits until you have."
       as_root tailscale up </dev/null ||

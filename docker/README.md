@@ -47,6 +47,13 @@ User guide: [Update Liedmotif](https://liedmotif.com/docs/updates/). The install
 stops `web`, `caddy` and then `worker` before `migrate` runs, never a plain
 `docker compose up -d`; "Session Cover Planner Cutover" below is why.
 
+`--unattended` is for a run nobody watches. It runs the same steps in the same
+order (pull, stop, migrate, start, health check), but a step that would wait
+for a person fails instead, with the usual error, before the app is stopped or
+`.env` is touched: a machine signed out of Tailscale fails rather than waiting
+at `tailscale up`, and a non-root user whose `sudo` wants a password fails
+rather than prompting (`sudo -n`).
+
 ### Tailscale Mode
 
 What it means for users is on the website:

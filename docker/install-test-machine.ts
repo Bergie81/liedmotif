@@ -71,6 +71,11 @@ export interface MachineOptions {
    * nobody to the `docker` group.
    */
   dockerGroup?: boolean;
+  /**
+   * Whether `sudo` asks for this user's password. The stub never prompts: a
+   * plain call goes through as if the person typed it, and `sudo -n` fails.
+   */
+  sudoNeedsPassword?: boolean;
   /** Whether `https://<domain>/api/health` answers. */
   healthy?: boolean;
   /** How the health check fails when the app does not answer. */
@@ -129,6 +134,8 @@ export interface Machine {
   moveOnTailnet: (name: string, ip: string) => Promise<void>;
   /** Makes `tailscale up` fail, as when the person stops the wait for sign-in. */
   failTailscaleUp: (fails: boolean) => Promise<void>;
+  /** Signs this machine out of the tailnet, so the next `tailscale up` asks for a sign-in. */
+  signOutOfTailscale: () => Promise<void>;
   /** Points the domain's A records somewhere else. */
   setDnsA: (records: string[]) => Promise<void>;
   /** Puts a container on the machine, as another install would have. */
@@ -145,6 +152,7 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
     rootSource = '/dev/nvme0n1p2',
     docker = true,
     dockerGroup = true,
+    sudoNeedsPassword = false,
     healthy = true,
     healthFailure = 'connect',
     tailscale = 'logged-in',
@@ -283,6 +291,10 @@ echo 'Swap:             0           0           0'`,
     id: `echo 1000`,
     // Like the real one, it resets the environment.
     sudo: `echo "sudo $*" >>'${callsFile}'
+if [ "$1" = -n ]; then
+  shift
+  ${sudoNeedsPassword ? `echo 'sudo: a password is required' >&2; exit 1` : ':'}
+fi
 exec env -i PATH="$PATH" SUDO_USER=liedmotif "$@"`,
     // Like the real one, a missing Docker fails every call, and a user outside
     // the `docker` group gets only the client's own `compose version`.
@@ -437,6 +449,7 @@ esac`,
     },
     failTailscaleUp: (fails) =>
       fails ? writeFile(tailscaleUpFails, '') : rm(tailscaleUpFails, { force: true }),
+    signOutOfTailscale: () => rm(tailscaleLoggedIn, { force: true }),
     setDnsA: (records) => writeFile(dnsAFile, lines(records)),
     addContainer: ({ project = 'liedmotif', workingDir = '', running = true }) =>
       appendFile(containersFile, `${project}\t${running ? 'running' : 'exited'}\t${workingDir}\n`),
