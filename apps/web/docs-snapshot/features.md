@@ -1,7 +1,7 @@
 ---
 title: Every Feature, and How to Use It
 description: The reference for using Liedmotif day to day, with what each feature does, where it is in the app and what to watch out for.
-checkedOn: 2026-11-23
+checkedOn: 2026-12-05
 ---
 
 Look up any feature here to see what it does, where to find it and what its limits are. Buttons and menus appear in bold, exactly as the app shows them.
@@ -605,6 +605,7 @@ These are the admin's features for looking after the instance. Each is explained
 | Your choice of text AI | A hosted service, any OpenAI-compatible endpoint, Ollama on your own machine, or none | [Providers and keys](/docs/providers-and-keys) |
 | Your choice of storage | Local disk or an S3-compatible bucket | [Email and storage](/docs/email-and-storage) |
 | Backups | Scheduled, rotated backups, an encrypted download and a restore command | [Backups](/docs/backups) |
+| Updates | A daily check for a new release. **Home** shows a notice you close once per version, and a dot on your avatar and **Settings** stays until you update. **Settings › Updates** shows the version you run, the newest release and its release notes. **Update Now** makes a backup and installs the newest release from there on an install from the installer, and the page comes back by itself on the new version. **Install automatically**, off by default, does the same at night when nobody is listening, once per release | [Updates](/docs/updates) |
 | Safe keys and private media | Provider keys stay on the server, and music and photos only reach people signed in with access to them | [Privacy and security](/docs/privacy-and-security) |
 | A hardened setup | Security headers, locked-down containers, rate limits, upload checks and storage quotas | [Privacy and security](/docs/privacy-and-security) |
 | Work that recovers | Interrupted work resumes after a restart, without paying twice | [Troubleshooting](/docs/troubleshooting) |

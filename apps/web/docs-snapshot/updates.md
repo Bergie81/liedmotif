@@ -1,18 +1,114 @@
 ---
 title: Update Liedmotif
 description: Move to a new version without losing your library, what an update does, and how to get back if one fails.
-checkedOn: 2026-11-20
+checkedOn: 2026-12-05
 ---
 
-An update keeps your music, your playlists, your members and your provider keys. Liedmotif never updates itself, so you choose the moment. Pick one when nobody is listening, because the music stops for about a minute.
+An update keeps your music, your playlists, your members and your provider keys. Liedmotif updates itself only when you turn on [**Install automatically**](#install-automatically), so by default you choose the moment. Pick one when nobody is listening, because the music stops for about a minute.
+
+On an install from the installer, press [**Update Now**](#update-now) in **Settings › Updates**. The other way, and the only one on a laptop or source install, is the [installer command](#update-an-install-from-the-installer) on the server.
+
+## See if an Update Is Out
+
+Open **Settings › Updates**. It shows the version your instance runs and, after a check, the newest Liedmotif release with a link to its release notes and the time of the check.
+
+Once a day your instance asks GitHub for the newest release by itself, so the page is fresh without a press. Only finished releases count, never a test version. The check asks GitHub's public releases page and sends nothing about your instance. Press **Check Now** to ask right away, for example just after a release.
+
+When the newest release is newer than yours, the page says **Update available**. While the [update helper](#the-update-helper) reports, it offers **Update Now**. Otherwise it shows the commands from this guide, for an installer install and for a laptop or source install. When GitHub can't be reached, the page says **Could not check** and keeps the last answer it had. A failed daily check stays quiet: no message pops up. Press **Check Now** again later.
+
+### The Update Notice and the Dot
+
+When a newer release is out, **Home** shows the admin one notice: "Liedmotif 0.3.0 is available", with a link to **Settings › Updates**. It stays until you close it with **×**. Closing it closes it for that version on all your devices. It comes back only when an even newer release is out.
+
+A small dot stays on your avatar and on **Settings** in its menu, and the **Updates** row in **Settings** says **Update available**. Closing the notice doesn't remove them. They go away by themselves once your instance runs the newest release.
+
+Only the admin sees the Updates page, the notice and the dot.
+
+### Turn Update Checks Off or On
+
+**Update Checks** on the same page has these choices:
+
+- **Notify me**, the default: the daily check runs.
+- **Off**: your instance never contacts GitHub by itself. **Check Now** still works when you press it.
+- **Install automatically**: the daily check runs, and your instance installs a new release by itself at night. It shows only while the [update helper](#the-update-helper) reports. [Install Automatically](#install-automatically) explains it.
+
+The choice saves as soon as you pick it.
+
+## Update Now
+
+**Update Now** installs the newest release from the app, and does exactly what the [installer command](#update-an-install-from-the-installer) does, with a backup in front. It shows on **Settings › Updates** when a newer release is out and the update helper reports.
+
+1. Press **Update Now**. A dialog says that the music stops for about a minute for everybody listening, and that a backup is made first.
+2. Press **Update Now** in the dialog. A message says **Update requested**, and the page says an update is running.
+3. Within a minute the helper makes a backup, which shows in **Settings › Backups**. It installs the new release only when that backup succeeds.
+4. The app goes offline for about a minute while the new version starts. Leave the page open: it keeps asking, and comes back by itself on the new version.
+
+While an update runs, the button is gone and a second press is refused, so two updates never overlap.
+
+Afterwards the page shows how the last update ended, with its time, whether you pressed **Update Now** or it ran [automatically](#install-automatically):
+
+- **Updated to 0.3.0**: done. The page runs the new version.
+- **The backup failed**: the update didn't start, and nothing changed. Look in [Settings › Backups](/docs/backups) for why, fix it, and press **Update Now** again.
+- **Did not go through**: the old version still runs. Look on the server, as [Troubleshooting](/docs/troubleshooting#update-now-did-not-go-through) explains.
+- **Found nothing newer to install**: your instance already ran the newest release.
+
+A failed update stops showing once your instance runs the version it tried, or a newer one, for example after you updated with the installer command.
+
+The helper only ever installs the newest finished release, and only when it's newer than yours. Nothing in the app can pick a version, a flag or a command.
+
+When the database update fails, the app stays stopped, as with the [installer command](#if-an-update-fails). The page then has nothing to answer it and keeps waiting. Read what happened on the server, in the helper's log:
+
+```bash
+sudo journalctl -u liedmotif-update-helper --since "1 hour ago"
+```
+
+## Install Automatically
+
+With **Install automatically** on, your instance updates itself at night, the same way **Update Now** does: a backup first, then the newest release, and only when the backup succeeds. In the morning, **Settings › Updates** shows how it ended.
+
+An automatic update starts only when all of this is true:
+
+- a newer release is out, and the update helper reports;
+- it's between 04:00 and 06:00 in the **Instance timezone**, set in **Settings › Cost Limits**. The hours are fixed;
+- nobody played a track in the last 15 minutes, and no music is being made. Otherwise it waits and tries again a few minutes later, until 06:00. A night that stays busy just moves it to the next one.
+
+Each release is tried only once automatically, whatever the result. A release that fails can't stop your instance night after night. **Update Now** still works for it, and the next release is tried as usual. The notice on **Home** and the dot show as before, so you still see what's coming.
+
+It's off by default, for these reasons:
+
+- the music stops for about a minute;
+- database updates only go forward;
+- a failed database update leaves your instance stopped until you look at the server, as [If an Update Fails](#if-an-update-fails) explains. With an update by hand, you're there when that happens;
+- an automatic update runs the new release's installer on the server with nobody watching. That's the same trust as running the installer command yourself, given in advance.
+
+To turn it on, pick **Install automatically** under **Update Checks**. It shows only while the update helper reports.
+
+## The Update Helper
+
+An install from the installer gets a small **update helper** on the server: a script in the install folder that runs once a minute and checks in with your instance. **Settings › Updates** shows it under **Update Helper**:
+
+- **Reporting**: it checked in within the last few minutes, and **Update Now** and **Install automatically** work.
+- **Not reporting**: it checked in before, but has stopped. Updates run with the installer command until it's back.
+- **Not installed**: it never checked in. Updates run with the installer command.
+
+Every run of the installer sets the helper up again, so an existing install gets it by running the [installer command](#update-an-install-from-the-installer) once more. From then on, **Update Now** works. A laptop or source install, and a machine without systemd, don't get one: the installer skips it with one line saying so.
+
+When it says **Not reporting**, look on the server:
+
+```bash
+sudo systemctl status liedmotif-update-helper.timer
+sudo journalctl -u liedmotif-update-helper --since "1 hour ago"
+```
+
+The helper reaches Liedmotif only through its database, inside Liedmotif's own containers. It opens no port and needs no password of its own.
 
 ## Before Any Update
 
-Open **Settings › Backups**, press **Back Up Now** and wait for the new backup to appear in the list. Updates only go forward, so this backup is your way back. [Backups and restore](/docs/backups) has the details.
+**Update Now** makes this backup for you. Before an update with a command, open **Settings › Backups**, press **Back Up Now** and wait for the new backup to appear in the list. Updates only go forward, so this backup is your way back. [Backups and restore](/docs/backups) has the details.
 
 ## Update an Install from the Installer
 
-Run the same command you installed with. The first install printed it at the end.
+This is the other way to update, and the one to use while **Update Now** isn't there. Run the same command you installed with. The first install printed it at the end.
 
 ```bash
 curl -fsSL https://github.com/bergie81/liedmotif/releases/latest/download/install.sh | bash
@@ -85,7 +181,7 @@ The way back is the backup you made before the update: restore it, and then inst
 
 ## If an Update Fails
 
-When the database update fails, the installer stops with this message and leaves the app stopped, so nothing runs on a half-updated database. Postgres and your data are still there.
+When the database update fails, the installer stops with this message, whether you ran it or **Update Now** did, and leaves the app stopped, so nothing runs on a half-updated database. Postgres and your data are still there.
 
 ```text
 the database update failed. Liedmotif stays stopped, so nothing runs on a half-updated database.
@@ -140,7 +236,7 @@ Some parts of the machine update by themselves. Some wait for you.
 
 | What | Who updates it | How |
 | --- | --- | --- |
-| Liedmotif | You | The commands on this page. |
+| Liedmotif | You, or the instance with **Install automatically** on | **Update Now**, the commands on this page, or [automatic updates](#install-automatically). |
 | System security updates | The machine | On Debian, Ubuntu and Raspberry Pi OS, the installer turns on `unattended-upgrades` if nothing has set them up yet. A setting that's already there, on or off, stays as it is. |
 | Tailscale | Tailscale itself | Tailscale mode turns on its automatic updates on every installer run, because Tailscale is the machine's only way in. If that fails, the installer warns and carries on. |
 | Docker | You | See below. |
@@ -171,4 +267,4 @@ curl -s http://localhost:2206/api/health
 
 If you changed `WEB_PORT`, use your port instead of 2206.
 
-A good answer has `"status":"ok"` and `"database":true`. **Settings › Diagnostics & Worker** shows the version you're now on. If something looks wrong, [Troubleshooting](/docs/troubleshooting) explains how to read each piece.
+A good answer has `"status":"ok"` and `"database":true`. **Settings › Updates** and **Settings › Diagnostics & Worker** show the version you're now on. If something looks wrong, [Troubleshooting](/docs/troubleshooting) explains how to read each piece.

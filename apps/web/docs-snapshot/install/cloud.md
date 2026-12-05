@@ -1,7 +1,7 @@
 ---
 title: Install Liedmotif on a Cloud Provider
 description: Rent a small server, point your own domain at it and invite your friends, even if you have never touched a server, DNS or SSH.
-checkedOn: 2026-11-20
+checkedOn: 2026-12-05
 howTo: true
 ---
 
@@ -222,7 +222,7 @@ curl -fsSL https://github.com/bergie81/liedmotif/releases/latest/download/instal
 
 If it stops, fix the record, wait a few minutes and paste the same line again.
 
-**Then it installs.** It installs Docker with Docker's official script if it's missing, and turns on automatic security updates unless something has already set them. It downloads Liedmotif into `/opt/liedmotif` and writes a `.env` settings file with fresh secrets, then starts Liedmotif and gets an HTTPS certificate. It also sets `CADDY_HTTP_PORT=80` and `CADDY_HTTPS_PORT=443` in `.env`, which opens Liedmotif to the internet at your domain. Tailscale is never touched.
+**Then it installs.** It installs Docker with Docker's official script if it's missing, and turns on automatic security updates unless something has already set them. It downloads Liedmotif into `/opt/liedmotif` and writes a `.env` settings file with fresh secrets, then starts Liedmotif and gets an HTTPS certificate. It also sets `CADDY_HTTP_PORT=80` and `CADDY_HTTPS_PORT=443` in `.env`, which opens Liedmotif to the internet at your domain. Tailscale is never touched. Last, it sets up the [update helper](/docs/updates#the-update-helper), a small script that runs on the server once a minute and checks in with Liedmotif.
 
 This takes about 5 to 15 minutes. If it shows `[sudo] password for ubuntu:`, type your server password. Each step starts with `==>`. If it stops with `Error`, it names what to try. Fix that and run the same line again, which is always safe. The flags it accepts are listed in [Installer options](/docs/install/home-server#installer-options).
 

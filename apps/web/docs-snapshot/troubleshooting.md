@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: Real Liedmotif problems with the exact message, the reason and the fix, plus how to read logs and check health.
-checkedOn: 2026-11-22
+checkedOn: 2026-12-05
 ---
 
 Find your message or symptom below. A message about something you just did, such as a failed save or a **Test** result, shows as a notification at the top of the screen; an error stays there until you close it. A problem that lasts shows where it is, such as the banner in the player or a page that couldn't load. Most fixes are one line. Run every command in your install folder: `/opt/liedmotif` from the installer, or your `liedmotif` folder on a laptop. If your user isn't in the `docker` group, write `sudo docker` for `docker`.
@@ -148,6 +148,20 @@ The worker's temporary space is too small for a large track. It retries by itsel
 ### An Update or Install Stopped with an Error
 
 The error names the step and what to try, and running the same command again is safe. [Updates](/docs/updates#if-an-update-fails) lists every stop, including how to go back after a failed database update.
+
+### Update Now Says the Backup Failed
+
+**Settings › Updates** says the update didn't start because the backup failed. **Update Now** makes a backup first and installs nothing without one, so nothing changed and the old version keeps running. Open **Settings › Backups**: its status says why the backup failed, as in [Backups Say Failing, Overdue or Not Running](#backups-say-failing-overdue-or-not-running). A full disk or a stopped `backup` container is the usual cause. Once **Back Up Now** works, press **Update Now** again. The helper's log shows what it saw:
+
+```bash
+sudo journalctl -u liedmotif-update-helper --since "1 hour ago"
+```
+
+### Update Now Did Not Go Through
+
+**Settings › Updates** says the update did not go through and names the version that still runs. The helper couldn't reach GitHub, couldn't download the new installer, or the installer stopped before the new version took over, for example because the images couldn't be pulled. A server that restarted during an update shows this too. Read the helper's log with the command above: it holds the installer's own output, and the step that stopped names what to try, as in [Other Places an Update Can Stop](/docs/updates#other-places-an-update-can-stop). Fix it, then press **Update Now** again or run the [installer command](/docs/updates#update-an-install-from-the-installer).
+
+When the app doesn't come back at all after **Update Now**, the database update failed and Liedmotif stays stopped on purpose. [If an Update Fails](/docs/updates#if-an-update-fails) has the way out.
 
 ### Database Errors When Running from Source
 

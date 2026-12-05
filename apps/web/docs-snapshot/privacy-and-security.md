@@ -1,7 +1,7 @@
 ---
 title: Privacy and Security
 description: What stays on your own Liedmotif instance, what each provider sees, what an admin can see, and how the instance protects itself.
-checkedOn: 2026-11-22
+checkedOn: 2026-12-05
 ---
 
 Everything on this page is about your own instance: the copy of Liedmotif you run on your laptop, your server or your cloud provider. There's no Liedmotif-run service behind it. This website, liedmotif.com, has no accounts and no connection to your instance, so we can't see your music, your prompts or even that you exist.
@@ -94,6 +94,8 @@ Turn on **Run Without My Profile Details** when you start a session to keep your
 | Tailscale, or a public certificate | Your machine and tailnet names, or your domain, which end up in public certificate logs. Pick a name that says nothing private. |
 
 The installer also contacts GitHub, the Docker image registry, and, when it needs to install them, Docker and Tailscale. A first `--domain` install looks up the machine's public address and your domain's DNS records through public services.
+
+Once a day your instance asks GitHub's public releases page for the newest Liedmotif version, unless you turn update checks off in **Settings › Updates**. **Check Now** on that page asks the same page when you press it. The request carries nothing about your instance. [Update Liedmotif](/docs/updates) has the details.
 
 ## What an Admin Can and Can't See
 

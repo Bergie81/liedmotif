@@ -1,7 +1,7 @@
 ---
 title: Install Liedmotif on a Home Server
 description: Run your own always-on Liedmotif on an old PC, a Raspberry Pi or a dedicated home server, reachable from your phone and closed to everyone else.
-checkedOn: 2026-11-20
+checkedOn: 2026-12-05
 howTo: true
 ---
 
@@ -86,9 +86,10 @@ Each step it runs starts with `==>`. Here's what it does:
 8. **Writes `.env`,** your settings file, with fresh secrets that only your user can read. If a `.env` already exists, it's never regenerated.
 9. **Pulls the images and starts Liedmotif.** The images are ready-made for Pi and PC, so nothing is built on the machine.
 10. **Waits for Liedmotif to answer,** for up to five minutes. A slow machine can [get more time](#give-a-slow-machine-more-time).
-11. **Prints your setup link,** `https://<machine>.<tailnet>.ts.net/setup?token=…`, and the command to update later.
+11. **Sets up the update helper,** a small script that runs on the machine once a minute and checks in with Liedmotif. **Settings › Updates** shows whether it's there. Every run of the install line sets it up again, so an existing install gets it the next time you run the line. [Updates](/docs/updates#the-update-helper) has the details.
+12. **Prints your setup link,** `https://<machine>.<tailnet>.ts.net/setup?token=…`, and the command to update later.
 
-The installer uses `sudo` only where it needs root: to install Docker, Tailscale and the security updates, to sign in to Tailscale, to write the system settings, to create the install folder, and to reach Docker if your user isn't in the `docker` group. It prints no secret except the token inside that one link, and it changes nothing else on the system. It never touches your SSH settings.
+The installer uses `sudo` only where it needs root: to install Docker, Tailscale and the security updates, to sign in to Tailscale, to write the system settings and the update helper's timer, to create the install folder, and to reach Docker if your user isn't in the `docker` group. It prints no secret except the token inside that one link, and it changes nothing else on the system. It never touches your SSH settings.
 
 If a step fails, the error names the step and what to try. Fix that and run the same line again. That's always safe.
 
