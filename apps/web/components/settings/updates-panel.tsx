@@ -183,31 +183,38 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
   const [confirmingUpdate, setConfirmingUpdate] = useState(false);
   const loadedVersion = initial.runningVersion;
 
-  const refresh = useCallback(async () => {
-    const result = await apiFetch<UpdatesOverview>('/api/settings/updates', { cache: 'no-store' });
-    if (!result.ok) return;
-    // The new release answers: load its page, not this one's code.
-    if (result.data.runningVersion !== loadedVersion) {
-      window.location.reload();
-      return;
-    }
-    setOverview(result.data);
-  }, [loadedVersion]);
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const result = await apiFetch<UpdatesOverview>('/api/settings/updates', {
+        cache: 'no-store',
+        signal,
+      });
+      if (!result.ok || signal?.aborted) return;
+      // The new release answers: load its page, not this one's code.
+      if (result.data.runningVersion !== loadedVersion) {
+        window.location.reload();
+        return;
+      }
+      setOverview(result.data);
+    },
+    [loadedVersion],
+  );
 
   const updateRunning = overview.offer.running;
   useEffect(() => {
     if (!updateRunning) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
+    // A poll still waiting when the page closes must neither reload nor poll on.
+    const stop = new AbortController();
     const poll = () => {
       timer = setTimeout(async () => {
-        await refresh();
-        if (!stopped) poll();
+        await refresh(stop.signal);
+        if (!stop.signal.aborted) poll();
       }, UPDATE_POLL_MS);
     };
     poll();
     return () => {
-      stopped = true;
+      stop.abort();
       clearTimeout(timer);
     };
   }, [updateRunning, refresh]);
@@ -220,7 +227,7 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
     setConfirmingUpdate(false);
     if (!result.ok) {
       toast.error(result.message, { key: UPDATE_KEY });
-      // A refused request (an update already running) shows that update.
+      // A refused request shows the page as it stands: the update that runs, or the commands.
       void refresh();
       return;
     }

@@ -70,14 +70,19 @@ export async function checkForUpdateNow(db: Database): Promise<UpdatesOverview> 
 }
 
 /**
- * Update now: leave an update request for the Update helper, unless an update
- * already runs (`null` then). A request made during an attempt would count as
- * handled by it, so it is refused rather than lost.
+ * Update now: leave an update request for the Update helper, only while the
+ * page offers the button (`requested: false` otherwise, with the overview as
+ * it stands). A request made during an attempt would count as handled by it,
+ * and one left for a silent helper would wait unseen and start an outage
+ * whenever it reports again, so both are refused.
  */
-export async function requestUpdateNow(db: Database): Promise<UpdatesOverview | null> {
-  if ((await readUpdatesOverview(db)).offer.running) return null;
+export async function requestUpdateNow(
+  db: Database,
+): Promise<{ requested: boolean; overview: UpdatesOverview }> {
+  const current = await readUpdatesOverview(db);
+  if (!current.offer.updateNow) return { requested: false, overview: current };
   await requestUpdate(db);
-  return readUpdatesOverview(db);
+  return { requested: true, overview: await readUpdatesOverview(db) };
 }
 
 /**

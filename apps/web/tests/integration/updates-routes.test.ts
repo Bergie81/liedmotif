@@ -410,6 +410,26 @@ describe.skipIf(skip)('POST /api/settings/updates/run', () => {
     expect(res.status).toBe(409);
     expect(await getUpdateRequest(testDb.db)).toBeNull();
   });
+
+  it('refuses while the helper does not report, so no request waits for it to come back', async () => {
+    githubRedirectsTo(`v${NEWER}`);
+    await checkNow();
+    await store('updateHelperSeenAt', new Date(Date.now() - 60 * 60_000).toISOString());
+
+    const res = await updateNow();
+
+    expect(res.status).toBe(409);
+    expect(await getUpdateRequest(testDb.db)).toBeNull();
+  });
+
+  it('refuses when no newer release is known, and writes no request', async () => {
+    await store('updateHelperSeenAt', new Date().toISOString().replace(/\.\d+Z$/, 'Z'));
+
+    const res = await updateNow();
+
+    expect(res.status).toBe(409);
+    expect(await getUpdateRequest(testDb.db)).toBeNull();
+  });
 });
 
 describe.skipIf(skip)('Member access', () => {

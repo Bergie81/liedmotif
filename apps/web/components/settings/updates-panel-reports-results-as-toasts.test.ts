@@ -317,6 +317,32 @@ it('keeps polling while the app does not answer, and reloads once it answers wit
   expect(shownToasts()).toEqual([]);
 });
 
+it('neither reloads nor polls on after the page closes while a poll is still waiting', async () => {
+  vi.useFakeTimers();
+  const reload = stubLocation();
+  let answer: (response: Response) => void = () => {};
+  const asks = vi.fn(
+    (_url: string, init?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        answer = resolve;
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+      }),
+  );
+  vi.stubGlobal('fetch', asks);
+  const { unmount } = render(h(UpdatesPanel, { initial: running }));
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(asks).toHaveBeenCalledTimes(1);
+  unmount();
+  answer(Response.json({ ok: true, data: { ...running, runningVersion: '0.2.0' } }));
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+  expect(asks).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it('shows how an update ended once the polled attempt ends without a new version, and stops polling', async () => {
   vi.useFakeTimers();
   const reload = stubLocation();

@@ -13,9 +13,11 @@ export async function POST(request: Request) {
   const admin = await requireAdminOwnerId(request);
   if (admin instanceof NextResponse) return admin;
 
-  const overview = await requestUpdateNow(getDb());
-  if (!overview) {
-    return apiError('conflict', 'An update is already running.', { retryable: true });
+  const { requested, overview } = await requestUpdateNow(getDb());
+  if (!requested) {
+    return overview.offer.running
+      ? apiError('conflict', 'An update is already running.', { retryable: true })
+      : apiError('conflict', 'Update Now is not available right now.');
   }
   return apiOk(overview);
 }
