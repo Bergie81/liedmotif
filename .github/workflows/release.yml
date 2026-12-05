@@ -10,7 +10,10 @@
 #                         the pushed worker's ffmpeg
 #   manifest              merge each image's two digests under the version tag
 #   smoke (amd64, arm64)  one fresh native runner per arch: the real installer
-#                         installs that version, then runs again as an update
+#                         installs that version, then runs again as an update;
+#                         after each run the app answers through Caddy, the
+#                         worker is healthy and the update helper's timer is
+#                         active
 #   publish               move `latest`, publish the GitHub release with the
 #                         installer attached
 #

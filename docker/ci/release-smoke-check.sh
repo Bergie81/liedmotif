@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Release smoke check (the `smoke` job in .github/workflows/release.yml). Run it
 # from an install directory the installer set up with `--domain localhost`.
-# It passes when the app answers `/api/health` through Caddy over HTTPS and the
-# worker container reports healthy. Both are polled, because the check runs
-# right after a start.
+# It passes when the app answers `/api/health` through Caddy over HTTPS, the
+# worker container reports healthy, and the update helper's systemd timer is
+# active. The first two are polled, because the check runs right after a start.
 
 set -Eeuo pipefail
 
@@ -28,3 +28,14 @@ until [ "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose 
   sleep 5
 done
 echo 'worker: healthy'
+
+# The installer's UPDATE_HELPER_UNIT. The runner has systemd, so a release
+# install must leave the timer running.
+timer=liedmotif-update-helper.timer
+if ! systemctl is-active --quiet "$timer"; then
+  echo "::error::The update helper's timer ($timer) is not active."
+  systemctl status --no-pager "$timer" || true
+  sudo journalctl --no-pager -n 50 -u "$timer" -u liedmotif-update-helper.service || true
+  exit 1
+fi
+echo "$timer: active"
