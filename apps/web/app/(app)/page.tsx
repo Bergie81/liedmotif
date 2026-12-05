@@ -16,6 +16,7 @@ import {
   type GreetingFacts,
 } from '@/components/home/home-greeting';
 import { HomeView } from '@/components/home/home-view';
+import { readUpdateSignals } from '@/lib/admin/updates';
 import { RECENT_SESSIONS_LIMIT } from '@/lib/constants';
 import { getDb } from '@/lib/db';
 import { getLlmProvider } from '@/lib/providers/providers';
@@ -48,6 +49,7 @@ export default async function HomePage({
     timezone,
     greetingFacts,
     pendingSurprise,
+    updateNoticeVersion,
   ] = await Promise.all([
     viewer
       .then((value) => (value ? getCoverArtSettings(getDb(), value.session.user.id) : null))
@@ -123,6 +125,14 @@ export default async function HomePage({
     viewer
       .then((value) => (value ? loadPendingSurprise(getDb(), value.session.user.id) : null))
       .catch(() => null),
+    // The Update notice is the Admin's alone; a failed read shows none.
+    viewer
+      .then((value) =>
+        value?.role === 'admin'
+          ? readUpdateSignals(getDb()).then((signals) => signals.noticeVersion)
+          : null,
+      )
+      .catch(() => null),
   ]);
 
   const now = new Date();
@@ -155,6 +165,7 @@ export default async function HomePage({
       forYouGenres={forYouGenres}
       ownVoiceOffer={ownVoiceOffer}
       pendingSurprise={pendingSurprise}
+      updateNoticeVersion={updateNoticeVersion}
       {...(initialPrompt ? { initialPrompt } : {})}
       {...(coverArtDefaults ?? {})}
       {...(generationDefaults ?? {})}

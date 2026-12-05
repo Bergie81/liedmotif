@@ -24,6 +24,7 @@ function overview(patch: Partial<UpdatesOverview> = {}): UpdatesOverview {
     preference: 'notify',
     timezone: 'UTC',
     updateAvailable: false,
+    noticeShown: false,
     checkFailed: false,
     releaseNotesUrl: null,
     ...patch,
@@ -33,6 +34,7 @@ function overview(patch: Partial<UpdatesOverview> = {}): UpdatesOverview {
 const newer = overview({
   check: { newestVersion: '0.2.0', checkedAt: '2026-12-05T08:00:00Z', failedAt: null },
   updateAvailable: true,
+  noticeShown: true,
   releaseNotesUrl: 'https://github.com/bergie81/liedmotif/releases/tag/v0.2.0',
 });
 

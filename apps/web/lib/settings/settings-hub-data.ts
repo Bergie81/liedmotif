@@ -6,6 +6,7 @@ import {
   getGenerationSettings,
   getPlaybackSettings,
   getUnitCosts,
+  getUpdateCheck,
   getUsageLimits,
   getVoiceProfile,
   readWorkerHeartbeat,
@@ -21,6 +22,7 @@ import { cachedListenerProfile, requestNow } from '@/lib/request-cache';
 import { cachedOwnerUsageTracks } from '@/lib/sessions/sessions';
 import { loadProviderSettingsData } from '@/lib/settings/provider-settings-data';
 import { ownVoiceEnabled } from '@/lib/env';
+import { APP_VERSION } from '@/lib/admin/app-version';
 import { formatSecondsAgo } from '@/lib/admin/worker-diagnostics-model';
 import {
   buildMemberSettingsHubData,
@@ -166,12 +168,13 @@ export async function loadSettingsHubData(ownerUserId: string): Promise<Settings
   // The shared request clock: the cover-usage windows here count from the same
   // instant as the request-cached music-usage computation.
   const now = requestNow();
-  const [usage, providers, generation, account, assistantTone] = await Promise.all([
+  const [usage, providers, generation, account, assistantTone, newestVersion] = await Promise.all([
     loadUsageSection(ownerUserId, tracksPerCall, now),
     loadProviderSection(),
     loadGenerationSection(ownerUserId),
     loadAccountSection(ownerUserId),
     loadAssistantTone(ownerUserId, 'admin'),
+    read('update-check', async () => (await getUpdateCheck(getDb())).newestVersion),
   ]);
   return buildSettingsHubData({
     tracksPerCall,
@@ -180,6 +183,8 @@ export async function loadSettingsHubData(ownerUserId: string): Promise<Settings
     ...generation,
     ...account,
     assistantTone,
+    runningVersion: APP_VERSION,
+    newestVersion,
   });
 }
 

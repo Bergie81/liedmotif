@@ -33,11 +33,14 @@ export function AccountMenu({
   listener,
   mode,
   onToggleMode,
+  updateDotShown = false,
   expandedRail = false,
 }: {
   listener: Listener;
   mode: 'night' | 'light';
   onToggleMode: () => void;
+  /** A newer release is out: a dot on the avatar and on the Settings entry. */
+  updateDotShown?: boolean;
   expandedRail?: boolean;
 }) {
   const { busy, signOut } = useSignOut();
@@ -46,17 +49,22 @@ export function AccountMenu({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label="Account Menu"
+        aria-label={updateDotShown ? 'Account Menu, update available' : 'Account Menu'}
         className={cn(
           'group flex min-h-[42px] min-w-[42px] items-center justify-center gap-2 rounded-xl text-left hover:bg-[var(--control-bg-hover)]',
           expandedRail ? 'w-full justify-center p-2 rail-exp:justify-start' : 'flex-none',
         )}
       >
-        <AvatarBadge
-          name={listener.name}
-          imageUrl={listener.imageUrl}
-          className="h-[34px] w-[34px] text-[14px] transition-[border-color,box-shadow] duration-150 ease-[ease] group-hover:border-lamp/50 group-aria-expanded:border-lamp/75 group-aria-expanded:shadow-[0_0_0_3px_var(--lamp-glow)]"
-        />
+        <span className="relative flex-none">
+          <AvatarBadge
+            name={listener.name}
+            imageUrl={listener.imageUrl}
+            className="h-[34px] w-[34px] text-[14px] transition-[border-color,box-shadow] duration-150 ease-[ease] group-hover:border-lamp/50 group-aria-expanded:border-lamp/75 group-aria-expanded:shadow-[0_0_0_3px_var(--lamp-glow)]"
+          />
+          {updateDotShown ? (
+            <UpdateDot className="absolute right-0 top-0 ring-2 ring-[var(--nav-bg)]" />
+          ) : null}
+        </span>
         {expandedRail ? (
           <>
             <span className="hidden min-w-0 flex-1 rail-exp:block">
@@ -94,6 +102,12 @@ export function AccountMenu({
         </AccountLink>
         <AccountLink href="/settings" icon={SlidersHorizontal}>
           Settings
+          {updateDotShown ? (
+            <>
+              <UpdateDot className="ml-auto" />
+              <span className="sr-only">(update available)</span>
+            </>
+          ) : null}
         </AccountLink>
         <AccountLink href="/stats" icon={ChartNoAxesColumn}>
           Your Stats
@@ -125,6 +139,11 @@ export function AccountMenu({
       </PopoverContent>
     </Popover>
   );
+}
+
+/** The update dot: a newer release is out, until the Instance runs it. */
+function UpdateDot({ className }: { className?: string }) {
+  return <span aria-hidden className={cn('h-2 w-2 rounded-full bg-lamp', className)} />;
 }
 
 const accountRowClass =

@@ -56,6 +56,8 @@ export const APP_SETTINGS_KEYS = {
   updateCheck: 'updateCheck',
   /** The Admin's update preference (`UpdatePreference`), stored as the bare string. */
   updatePreference: 'updatePreference',
+  /** The release the Admin closed the Update notice for (`X.Y.Z`), stored as the bare string. */
+  updateDismissedVersion: 'updateDismissedVersion',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

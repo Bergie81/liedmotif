@@ -7,7 +7,7 @@
 // (the Admin's price per Track / Cover), `backupSchedule` / `backupRequest`
 // (instance backups), `assistant` (the Assistant access every Member starts
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
-// and `instanceAlerts`. Defaults are merged on read. Writes
+// `updateDismissedVersion`, and `instanceAlerts`. Defaults are merged on read. Writes
 // patch the stored jsonb rather than restating it, except the two that replace a
 // whole value: `backupRequest`, and `instanceAlerts`, where a recovery removes keys
 // a patch could not.
@@ -235,4 +235,15 @@ export async function setUpdatePreference(
 ): Promise<UpdatePreference> {
   await writeSetting(db, APP_SETTINGS_KEYS.updatePreference, preference);
   return preference;
+}
+
+/** The release the Admin closed the Update notice for; `null` before the first close. */
+export async function getDismissedUpdateVersion(db: DbOrTx): Promise<string | null> {
+  const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateDismissedVersion);
+  return typeof stored === 'string' ? stored : null;
+}
+
+/** Close the Update notice for `version`, on every device of the Admin. */
+export async function dismissUpdateNotice(db: Database, version: string): Promise<void> {
+  await writeSetting(db, APP_SETTINGS_KEYS.updateDismissedVersion, version);
 }

@@ -1,4 +1,9 @@
-import { unitCostsSet, type CoverStyleChoice, type UnitCosts } from '@liedmotif/shared';
+import {
+  isUpdateDotShown,
+  unitCostsSet,
+  type CoverStyleChoice,
+  type UnitCosts,
+} from '@liedmotif/shared';
 import type { CredentialSource, VoiceProfileStatus } from '@liedmotif/db';
 import { ASSISTANT_NAME } from '@/lib/assistant/persona';
 import { coverSource, type CoverSource } from '@/lib/covers/cover-source';
@@ -48,6 +53,7 @@ export interface SettingsHubData {
   /** Null for a user who has no Assistant — the row is not offered. */
   assistant: SettingsHubSummary | null;
   storage: SettingsHubSummary;
+  updates: SettingsHubSummary;
   diagnostics: SettingsHubSummary;
 }
 
@@ -112,6 +118,10 @@ export interface SettingsHubInput {
   storageProviderKey: SettingsHubRead<string>;
   /** Heartbeat-derived worker status, precomputed server-side (this module stays client-safe). */
   worker: SettingsHubRead<{ health: DiagnosticHealth; heartbeatAgo: string | null }>;
+  /** The version this Instance runs. */
+  runningVersion: string;
+  /** The newest release the last good update check found (null before one). */
+  newestVersion: SettingsHubRead<string | null>;
 }
 
 /**
@@ -192,6 +202,23 @@ function workerSummary(worker: SettingsHubInput['worker']): SettingsHubSummary {
         text: 'The worker has never reported a heartbeat',
       };
   }
+}
+
+/** The Updates row: "Update available" while the dot shows, else the plain Admin row. */
+function updatesSummary(
+  runningVersion: string,
+  newestVersion: SettingsHubInput['newestVersion'],
+): SettingsHubSummary {
+  if (newestVersion.ok && isUpdateDotShown(newestVersion.value, runningVersion)) {
+    return {
+      status: { label: 'Update available', tone: 'warn' },
+      text: `Version ${runningVersion}, ${newestVersion.value} is out`,
+    };
+  }
+  return {
+    status: { label: 'Admin', tone: 'muted' },
+    text: `Version ${runningVersion}, check now`,
+  };
 }
 
 function voiceSummary(voiceStatus: SettingsHubRead<VoiceProfileStatus | null>): SettingsHubSummary {
@@ -419,6 +446,7 @@ export function buildSettingsHubData(input: SettingsHubInput): SettingsHubData {
     people,
     assistant: assistantSummary(input.assistantTone),
     storage,
+    updates: updatesSummary(input.runningVersion, input.newestVersion),
     diagnostics,
   };
 }

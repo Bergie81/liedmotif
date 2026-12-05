@@ -16,6 +16,7 @@ export function PlayerMobileHeader({ title, action }: { title: string; action: R
         listener={chrome.listener}
         mode={chrome.themeMode}
         onToggleMode={chrome.onToggleThemeMode}
+        updateDotShown={chrome.updateDotShown ?? false}
       />
     </MobileHeader>
   );

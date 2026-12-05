@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isUpdateAvailable, lastCheckFailed } from './update-model';
+import {
+  isUpdateAvailable,
+  isUpdateDotShown,
+  isUpdateNoticeShown,
+  lastCheckFailed,
+} from './update-model';
 
 describe('isUpdateAvailable', () => {
   it('says yes when the newest release is newer than the running version', () => {
@@ -62,5 +67,47 @@ describe('lastCheckFailed', () => {
         failedAt: '2026-12-05T08:00:00Z',
       }),
     ).toBe(false);
+  });
+});
+
+describe('isUpdateNoticeShown', () => {
+  it('shows the notice for a newer release nobody closed yet', () => {
+    expect(isUpdateNoticeShown('0.3.0', '0.2.0', null)).toBe(true);
+  });
+
+  it('stays closed for the version the Admin dismissed', () => {
+    expect(isUpdateNoticeShown('0.3.0', '0.2.0', '0.3.0')).toBe(false);
+  });
+
+  it('shows again once a release newer than the dismissed one is out', () => {
+    expect(isUpdateNoticeShown('0.4.0', '0.2.0', '0.3.0')).toBe(true);
+    expect(isUpdateNoticeShown('0.10.0', '0.2.0', '0.9.0')).toBe(true);
+  });
+
+  it('never shows when the Instance already runs the newest release', () => {
+    expect(isUpdateNoticeShown('0.3.0', '0.3.0', null)).toBe(false);
+    expect(isUpdateNoticeShown('0.3.0', '0.4.0', null)).toBe(false);
+  });
+
+  it('never shows without an answer: checks off before any check, or only failed checks', () => {
+    expect(isUpdateNoticeShown(null, '0.2.0', null)).toBe(false);
+  });
+
+  it('ignores a dismissed value that is not a version', () => {
+    expect(isUpdateNoticeShown('0.3.0', '0.2.0', 'nightly')).toBe(true);
+  });
+});
+
+describe('isUpdateDotShown', () => {
+  it('shows while a newer release is out, whether or not the notice was dismissed', () => {
+    expect(isUpdateDotShown('0.3.0', '0.2.0')).toBe(true);
+  });
+
+  it('goes away by itself once the Instance runs the newest release', () => {
+    expect(isUpdateDotShown('0.3.0', '0.3.0')).toBe(false);
+  });
+
+  it('never shows without an answer', () => {
+    expect(isUpdateDotShown(null, '0.2.0')).toBe(false);
   });
 });

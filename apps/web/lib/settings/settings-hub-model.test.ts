@@ -61,6 +61,8 @@ function configuredInput(): SettingsHubInput {
     worker: { ok: true, value: { health: 'healthy' as const, heartbeatAgo: '8 s ago' } },
     voiceStatus: { ok: true, value: null },
     assistantTone: { ok: true, value: '' },
+    runningVersion: '0.2.0',
+    newestVersion: { ok: true, value: '0.2.0' },
   };
 }
 
@@ -257,6 +259,31 @@ describe('Settings hub model', () => {
     expect(result.storage.status).toEqual({ label: 'Unhealthy', tone: 'warn' });
     expect(result.providers.status).toEqual({ label: 'Unhealthy', tone: 'warn' });
     expect(result.llm.status).toEqual({ label: 'Unavailable', tone: 'muted' });
+  });
+
+  it('labels the Updates row "Update available" while a newer release is out', () => {
+    const input = configuredInput();
+    input.newestVersion = { ok: true, value: '0.3.0' };
+
+    expect(buildSettingsHubData(input).updates).toEqual({
+      status: { label: 'Update available', tone: 'warn' },
+      text: 'Version 0.2.0, 0.3.0 is out',
+    });
+  });
+
+  it('drops the label once the Instance runs the newest release, before any check, or on a failed read', () => {
+    for (const newestVersion of [
+      { ok: true as const, value: '0.2.0' },
+      { ok: true as const, value: null },
+      { ok: false as const },
+    ]) {
+      const input = configuredInput();
+      input.newestVersion = newestVersion;
+      expect(buildSettingsHubData(input).updates, JSON.stringify(newestVersion)).toEqual({
+        status: { label: 'Admin', tone: 'muted' },
+        text: 'Version 0.2.0, check now',
+      });
+    }
   });
 
   it('uses effective LLM state for a working keyless provider', () => {

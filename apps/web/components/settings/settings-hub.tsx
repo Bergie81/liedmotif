@@ -13,7 +13,6 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { AssistantGlyph } from '@/components/ui/glyphs';
-import { APP_VERSION } from '@/lib/admin/app-version';
 import { ASSISTANT_NAME } from '@/lib/assistant/persona';
 import type { SettingsHubData } from '@/lib/settings/settings-hub-data';
 import { PricedQuantity } from './cost-readout';
@@ -132,10 +131,7 @@ export function SettingsHub({ data }: { data: SettingsHubData }) {
                 href="/settings/updates"
                 icon={<CircleArrowUp />}
                 label="Updates"
-                summary={{
-                  status: { label: 'Admin', tone: 'muted' },
-                  text: `Version ${APP_VERSION}, check now`,
-                }}
+                summary={data.updates}
               />
               <SettingsRow
                 href="/settings/diagnostics"

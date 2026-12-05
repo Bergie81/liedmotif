@@ -4,4 +4,9 @@ export {
   releaseNotesUrl,
   type ReleaseLookup,
 } from './release-lookup';
-export { isUpdateAvailable, lastCheckFailed } from './update-model';
+export {
+  isUpdateAvailable,
+  isUpdateDotShown,
+  isUpdateNoticeShown,
+  lastCheckFailed,
+} from './update-model';

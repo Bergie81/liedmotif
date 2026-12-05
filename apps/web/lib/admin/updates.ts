@@ -1,8 +1,11 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check and preference, and Check now asks GitHub and stores
-// the answer.
+// the stored update check and preference, Check now asks GitHub and stores the
+// answer, the shell and start screen read the dot and the Update notice, and
+// the Admin closes the notice for a version.
 
 import {
+  dismissUpdateNotice,
+  getDismissedUpdateVersion,
   getUpdateCheck,
   getUpdatePreference,
   getUsageLimits,
@@ -11,6 +14,8 @@ import {
 } from '@liedmotif/db';
 import {
   isUpdateAvailable,
+  isUpdateDotShown,
+  isUpdateNoticeShown,
   lastCheckFailed,
   lookupNewestRelease,
   releaseNotesUrl,
@@ -20,9 +25,10 @@ import {
 import { APP_VERSION } from './app-version';
 
 async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOverview> {
-  const [{ resetTimezone }, preference] = await Promise.all([
+  const [{ resetTimezone }, preference, dismissedVersion] = await Promise.all([
     getUsageLimits(db),
     getUpdatePreference(db),
+    getDismissedUpdateVersion(db),
   ]);
   return {
     runningVersion: APP_VERSION,
@@ -30,6 +36,7 @@ async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOver
     preference,
     timezone: resetTimezone,
     updateAvailable: isUpdateAvailable(check.newestVersion, APP_VERSION),
+    noticeShown: isUpdateNoticeShown(check.newestVersion, APP_VERSION, dismissedVersion),
     checkFailed: lastCheckFailed(check),
     releaseNotesUrl: check.newestVersion ? releaseNotesUrl(check.newestVersion) : null,
   };
@@ -46,4 +53,33 @@ export async function checkForUpdateNow(
 ): Promise<{ ok: boolean; overview: UpdatesOverview }> {
   const lookup = await lookupNewestRelease();
   return { ok: lookup.ok, overview: await overviewOf(db, await recordUpdateCheck(db, lookup)) };
+}
+
+/**
+ * What the app shows the Admin outside Settings → Updates: the dot on the
+ * Settings entry, and the version the Update notice names (null while it is
+ * hidden). The caller shows them to the Admin only.
+ */
+export async function readUpdateSignals(
+  db: Database,
+): Promise<{ dotShown: boolean; noticeVersion: string | null }> {
+  const [{ newestVersion }, dismissedVersion] = await Promise.all([
+    getUpdateCheck(db),
+    getDismissedUpdateVersion(db),
+  ]);
+  return {
+    dotShown: isUpdateDotShown(newestVersion, APP_VERSION),
+    noticeVersion: isUpdateNoticeShown(newestVersion, APP_VERSION, dismissedVersion)
+      ? newestVersion
+      : null,
+  };
+}
+
+/** Close the Update notice for `version`; the dot and the hub label stay. */
+export async function dismissUpdateNoticeFor(
+  db: Database,
+  version: string,
+): Promise<UpdatesOverview> {
+  await dismissUpdateNotice(db, version);
+  return readUpdatesOverview(db);
 }

@@ -45,6 +45,7 @@ export function AppShell({
   assistantAvailable,
   assistantLinks,
   assistantStanding,
+  updateDotShown,
 }: {
   children: ReactNode;
   listener: Listener;
@@ -60,6 +61,8 @@ export function AppShell({
   assistantLinks: AnswerLinkTargets;
   /** Where this viewer stands with their daily Assistant allowance, when they have the Assistant. */
   assistantStanding: AssistantStanding | null;
+  /** A newer release is out: the Admin's dot on the Settings entry (always false for a Member). */
+  updateDotShown: boolean;
 }) {
   const pathname = usePathname() ?? '/';
   const previousPathname = useRef(pathname);
@@ -177,9 +180,19 @@ export function AppShell({
       llmConfigured,
       themeMode,
       onToggleThemeMode: toggleThemeMode,
+      updateDotShown,
       fetchChrome,
     }),
-    [listener, viewerRole, ownVoiceOffered, llmConfigured, themeMode, toggleThemeMode, fetchChrome],
+    [
+      listener,
+      viewerRole,
+      ownVoiceOffered,
+      llmConfigured,
+      themeMode,
+      toggleThemeMode,
+      updateDotShown,
+      fetchChrome,
+    ],
   );
 
   return (
@@ -190,7 +203,12 @@ export function AppShell({
           className="mx-auto max-w-(--shell-col) px-4 pt-4"
         >
           <HeadroomLink headroom={headroom} href={headroomHref} compact />
-          <AccountMenu listener={listener} mode={themeMode} onToggleMode={toggleThemeMode} />
+          <AccountMenu
+            listener={listener}
+            mode={themeMode}
+            onToggleMode={toggleThemeMode}
+            updateDotShown={updateDotShown}
+          />
         </MobileHeader>
       ) : null}
 
@@ -221,6 +239,7 @@ export function AppShell({
         onToggleRail={toggleRail}
         themeMode={themeMode}
         onToggleThemeMode={toggleThemeMode}
+        updateDotShown={updateDotShown}
       />
       {/* No floating launcher on the Player on a phone: the seek bar and the
           transport's last control end up under that corner. Its page header

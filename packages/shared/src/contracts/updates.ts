@@ -1,9 +1,10 @@
-// In-app updates: the Admin's update preference, and what the Instance last
-// learned about the newest Liedmotif release, stored in `app_settings` under
-// `updateCheck`. Whether an update is
-// available is never stored: it is computed at read time against the running
-// version (`isUpdateAvailable`), so it turns false by itself once the Instance
-// runs the newest release.
+// In-app updates: the Admin's update preference, what the Instance last
+// learned about the newest Liedmotif release (`updateCheck` in `app_settings`),
+// and the release the Admin closed the Update notice for
+// (`updateDismissedVersion`). Whether an update is available is never stored:
+// it is computed at read time against the running version
+// (`isUpdateAvailable`), so it turns false by itself once the Instance runs the
+// newest release.
 
 import { z } from 'zod';
 
@@ -44,7 +45,12 @@ export const updatePreferenceInputSchema = z.strictObject({
   preference: z.enum(['off', 'notify']),
 });
 
-/** `GET /api/settings/updates`, and the answer of Check now and of `PUT`. */
+/** `POST /api/settings/updates/dismiss`: close the Update notice for this release. */
+export const updateDismissInputSchema = z.strictObject({
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+});
+
+/** `GET /api/settings/updates`, and the answer of Check now, of `PUT` and of dismiss. */
 export interface UpdatesOverview {
   /** The version this Instance runs, as Diagnostics shows it. */
   runningVersion: string;
@@ -53,6 +59,8 @@ export interface UpdatesOverview {
   /** The instance timezone (`usageLimits.resetTimezone`) the page shows times in. */
   timezone: string;
   updateAvailable: boolean;
+  /** The Update notice shows: an update is available and its version is not dismissed. */
+  noticeShown: boolean;
   /** The newest attempt failed; `check` still holds the last good answer. */
   checkFailed: boolean;
   /** The newest release's page on GitHub; null before the first good answer. */

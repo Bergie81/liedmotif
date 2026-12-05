@@ -72,6 +72,7 @@ export function PrimaryNavigation({
   onToggleRail,
   themeMode,
   onToggleThemeMode,
+  updateDotShown,
 }: {
   pathname: string;
   listener: Listener;
@@ -85,6 +86,8 @@ export function PrimaryNavigation({
   onToggleRail: () => void;
   themeMode: 'night' | 'light';
   onToggleThemeMode: () => void;
+  /** The Admin's update dot on the Settings entry. */
+  updateDotShown: boolean;
 }) {
   return (
     <nav
@@ -115,6 +118,7 @@ export function PrimaryNavigation({
             listener={listener}
             mode={themeMode}
             onToggleMode={onToggleThemeMode}
+            updateDotShown={updateDotShown}
             expandedRail
           />
         </div>

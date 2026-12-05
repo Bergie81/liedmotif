@@ -5,6 +5,7 @@ import { OfflineSyncHost } from '@/components/offline/offline-sync-host';
 import { PlayerProvider } from '@/components/player/player-provider';
 import { cachedAssistantAvailability } from '@/lib/assistant/availability';
 import { answerLinkTargets } from '@/lib/assistant/link-targets';
+import { readUpdateSignals } from '@/lib/admin/updates';
 import { getDb } from '@/lib/db';
 import { getLlmProvider, getTypicalTracksPerMusicRequest } from '@/lib/providers/providers';
 import { cachedListenerProfile } from '@/lib/request-cache';
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic';
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { session, role } = await requireAppAccess();
   const db = getDb();
-  const [activeSession, profile, assistant, llmConfigured] = await Promise.all([
+  const [activeSession, profile, assistant, llmConfigured, updateDotShown] = await Promise.all([
     getActiveSession(db, { ownerUserId: session.user.id }),
     cachedListenerProfile(db, session.user.id),
     // Whether this viewer has the Assistant, and what is left of today's
@@ -31,6 +32,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     getLlmProvider()
       .then((provider) => provider !== null)
       .catch(() => false),
+    // The update dot is the Admin's alone; a failed read shows none.
+    role === 'admin'
+      ? readUpdateSignals(db)
+          .then((signals) => signals.dotShown)
+          .catch(() => false)
+      : false,
   ]);
   // Deliberately NOT awaited: the usage tile streams in after the shell paints,
   // so the 5–9 query budget computation never blocks first paint. Settings pages
@@ -61,6 +68,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         assistantAvailable={assistant.available}
         assistantLinks={answerLinkTargets(role)}
         assistantStanding={assistant.standing}
+        updateDotShown={updateDotShown}
       >
         {children}
       </AppShell>

@@ -1,9 +1,14 @@
 // Settings → Updates API: the overview the page reads, the update preference,
-// and Check now, which asks GitHub for the newest release (a stubbed fetch
-// here) and stores the answer.
+// Check now, which asks GitHub for the newest release (a stubbed fetch here)
+// and stores the answer, and closing the Update notice for a version.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getUpdateCheck, getUpdatePreference, updateUsageLimits } from '@liedmotif/db';
+import {
+  getDismissedUpdateVersion,
+  getUpdateCheck,
+  getUpdatePreference,
+  updateUsageLimits,
+} from '@liedmotif/db';
 import {
   connectTestDb,
   TEST_DATABASE_URL,
@@ -21,12 +26,15 @@ vi.mock('@/lib/auth/session', () => ({
 
 const updates = await import('@/app/api/settings/updates/route');
 const updatesCheck = await import('@/app/api/settings/updates/check/route');
+const updatesDismiss = await import('@/app/api/settings/updates/dismiss/route');
 
 const skip = !TEST_DATABASE_URL;
 let testDb: TestDb;
 
 /** One version above the running one, so the answer is always "newer". */
 const NEWER = APP_VERSION.replace(/^(\d+)\./, (_, major: string) => `${Number(major) + 1}.`);
+/** Newer still: a release after the one the Admin closed the notice for. */
+const NEWEST = APP_VERSION.replace(/^(\d+)\./, (_, major: string) => `${Number(major) + 2}.`);
 
 function get() {
   return updates.GET(new Request('http://localhost/api/settings/updates'));
@@ -36,6 +44,16 @@ function savePreference(body: unknown) {
   return updates.PUT(
     new Request('http://localhost/api/settings/updates', {
       method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+function dismissNotice(body: unknown) {
+  return updatesDismiss.POST(
+    new Request('http://localhost/api/settings/updates/dismiss', {
+      method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
@@ -103,6 +121,7 @@ describe.skipIf(skip)('GET /api/settings/updates', () => {
       preference: 'notify',
       timezone: 'Europe/Berlin',
       updateAvailable: false,
+      noticeShown: false,
       checkFailed: false,
       releaseNotesUrl: null,
     });
@@ -214,6 +233,42 @@ describe.skipIf(skip)('POST /api/settings/updates/check', () => {
   });
 });
 
+describe.skipIf(skip)('POST /api/settings/updates/dismiss', () => {
+  it('closes the Update notice for that version, and keeps the update available', async () => {
+    githubRedirectsTo(`v${NEWER}`);
+    expect((await (await checkNow()).json()).data.noticeShown).toBe(true);
+
+    const res = await dismissNotice({ version: NEWER });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ updateAvailable: true, noticeShown: false });
+    expect((await (await get()).json()).data).toMatchObject({
+      updateAvailable: true,
+      noticeShown: false,
+    });
+    expect(await getDismissedUpdateVersion(testDb.db)).toBe(NEWER);
+  });
+
+  it('shows the notice again once a release newer than the dismissed one is out', async () => {
+    githubRedirectsTo(`v${NEWER}`);
+    await checkNow();
+    await dismissNotice({ version: NEWER });
+
+    githubRedirectsTo(`v${NEWEST}`);
+    const { data } = await (await checkNow()).json();
+
+    expect(data).toMatchObject({ check: { newestVersion: NEWEST }, noticeShown: true });
+  });
+
+  it('rejects anything that is not a release version', async () => {
+    for (const body of [{ version: 'nightly' }, { version: `v${NEWER}` }, { version: '' }, {}]) {
+      const res = await dismissNotice(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(await getDismissedUpdateVersion(testDb.db)).toBeNull();
+  });
+});
+
 describe.skipIf(skip)('Member access', () => {
   // `requireAdminOwnerId` refuses a Member exactly like a signed-out caller
   // (401), so a Member learns nothing about the Instance's version.
@@ -221,9 +276,14 @@ describe.skipIf(skip)('Member access', () => {
     holder.admin = false;
     githubRedirectsTo(`v${NEWER}`);
 
-    const responses = [await get(), await savePreference({ preference: 'off' }), await checkNow()];
+    const responses = [
+      await get(),
+      await savePreference({ preference: 'off' }),
+      await checkNow(),
+      await dismissNotice({ version: NEWER }),
+    ];
 
-    expect(responses.map((res) => res.status)).toEqual([401, 401, 401]);
+    expect(responses.map((res) => res.status)).toEqual([401, 401, 401, 401]);
     for (const res of responses) expect((await res.json()).error.code).toBe('unauthorized');
     expect(fetch).not.toHaveBeenCalled();
     expect(await getUpdateCheck(testDb.db)).toEqual({
@@ -232,5 +292,6 @@ describe.skipIf(skip)('Member access', () => {
       failedAt: null,
     });
     expect(await getUpdatePreference(testDb.db)).toBe('notify');
+    expect(await getDismissedUpdateVersion(testDb.db)).toBeNull();
   });
 });

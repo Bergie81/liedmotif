@@ -16,6 +16,7 @@ import { CreateSessionCard } from '@/components/create/create-session-card';
 import { INTENT_PARAM } from '@/components/create/intent-prefill';
 import { formatGreeting } from '@/components/home/home-greeting';
 import { RecentSessions } from '@/components/home/recent-sessions';
+import { UpdateNotice } from '@/components/home/update-notice';
 import {
   useResumableSessions,
   type ResumableSessionsInitialData,
@@ -38,6 +39,7 @@ export function HomeView({
   initialSessions,
   initialPrompt,
   pendingSurprise = null,
+  updateNoticeVersion = null,
 }: {
   /** This load's headline greeting template, picked on the server so the
    * rendered headline is the same one hydration finds (`{name}` slot). */
@@ -56,6 +58,8 @@ export function HomeView({
   initialPrompt?: string;
   /** The Surprise Me proposal still pending from an earlier visit. */
   pendingSurprise?: SurpriseProposal | null;
+  /** The release the Admin's Update notice names; null while it is hidden. */
+  updateNoticeVersion?: string | null;
 }) {
   const { listener } = useAppChrome();
   const handOffStart = useHandOffStart();
@@ -78,6 +82,8 @@ export function HomeView({
       <h1 className={cn(displayHeadingClass, 'mb-6 desk:mb-2')}>
         {formatGreeting(greeting, listener.name)}
       </h1>
+
+      {updateNoticeVersion ? <UpdateNotice version={updateNoticeVersion} /> : null}
 
       {/* Side by side only when the content area has room for both columns;
           narrower, the page keeps the phone's stacked order. The rail's column
