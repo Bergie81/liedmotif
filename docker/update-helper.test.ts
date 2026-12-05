@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,7 @@ import {
   truncateTables,
   type TestDb,
 } from '@liedmotif/db/testing';
-import { UPDATE_HELPER } from './install-test-machine';
+import { hasFlock, holdLock, UPDATE_HELPER } from './install-test-machine';
 
 /**
  * `docker/update-helper.sh`, one tick of the Update helper as its systemd timer
@@ -184,9 +184,8 @@ exit 0
   await writeFile(
     installer,
     `#!/bin/sh
-lock=''
-[ /dev/fd/9 -ef '${installDir}' ] && lock=' (holding the install lock)'
-echo "installer $*$lock" >>'${callsFile}'
+echo "installer $*" >>'${callsFile}'
+[ ! /dev/fd/9 -ef '${installDir}' ] || echo 'lock: the installer holds the install folder' >>'${callsFile}'
 ${
   requestDuringInstall
     ? `echo "insert into app_settings (key, value) values ('updateRequest', jsonb_build_object('requestedAt', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.MS\\"Z\\"'))) on conflict (key) do update set value = excluded.value" | psql`
@@ -256,24 +255,9 @@ esac
   };
 }
 
-/** Locks the install folder `lock` as an installer run by hand would, until the test ends. */
-async function holdLock(lock: string): Promise<void> {
-  const holder = spawn('flock', ['-n', lock, '-c', 'echo locked && exec sleep 60'], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  onTestFinished(() => {
-    holder.kill();
-  });
-  await new Promise<void>((resolve, reject) => {
-    holder.stdout.once('data', () => resolve());
-    holder.once('exit', (code) => reject(new Error(`flock exited with ${code}`)));
-  });
-}
-
 const installerCalls = (calls: string[]) => calls.filter((call) => call.startsWith('installer '));
 const backupCalls = (calls: string[]) =>
   calls.filter((call) => call.startsWith('docker compose exec -T backup '));
-const hasFlock = spawnSync('flock', ['--version']).error === undefined;
 
 describe('update helper: without its database', () => {
   it('fails with one line naming the database when the Postgres container is not running', async () => {
@@ -374,7 +358,7 @@ describe.skipIf(!TEST_DATABASE_URL)('update helper: one tick', () => {
       );
       const calls = await box.calls();
       expect(installerCalls(calls)).toEqual([
-        `installer --dir ${box.installDir} --version v1.5.0 --unattended (holding the install lock)`,
+        `installer --dir ${box.installDir} --version v1.5.0 --unattended`,
       ]);
       expect(calls).toContainEqual(
         expect.stringMatching(
@@ -417,7 +401,7 @@ describe.skipIf(!TEST_DATABASE_URL)('update helper: one tick', () => {
       await tick(box);
 
       expect(installerCalls(await box.calls())).toEqual([
-        `installer --dir ${box.installDir} --version v1.5.0 --unattended (holding the install lock)`,
+        `installer --dir ${box.installDir} --version v1.5.0 --unattended`,
       ]);
       expect((await getUpdateAttempt(ctx.db))?.result).toBe('updated');
     });
@@ -513,6 +497,54 @@ describe.skipIf(!TEST_DATABASE_URL)('update helper: one tick', () => {
       expect(installerCalls(calls)).toEqual([]);
     });
 
+    it('closes an attempt a stopped helper left unfinished as `update-failed`, keeping what it found', async () => {
+      const stale = {
+        startedAt: '2026-01-01T00:00:00.000Z',
+        finishedAt: null,
+        result: null,
+        fromVersion: '1.4.0',
+        toVersion: '1.5.0',
+      };
+      await ctx.pool.query(
+        `insert into app_settings (key, value) values
+           ('updateRequest', '{"requestedAt": "2025-12-31T23:59:00.000Z"}'),
+           ('updateAttempt', $1::jsonb)`,
+        [JSON.stringify(stale)],
+      );
+      const box = await host();
+
+      await tick(box);
+
+      expect(await getUpdateAttempt(ctx.db)).toEqual({
+        ...stale,
+        finishedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+        result: 'update-failed',
+      });
+      expect(installerCalls(await box.calls())).toEqual([]);
+    });
+
+    it('still runs a request newer than the attempt a stopped helper left unfinished', async () => {
+      await ctx.pool.query(
+        `insert into app_settings (key, value) values ('updateAttempt', $1::jsonb)`,
+        [
+          JSON.stringify({
+            startedAt: '2026-01-01T00:00:00.000Z',
+            finishedAt: null,
+            result: null,
+            fromVersion: '1.4.0',
+            toVersion: null,
+          }),
+        ],
+      );
+      await requestUpdate(ctx.db);
+      const box = await host();
+
+      await tick(box);
+
+      expect((await getUpdateAttempt(ctx.db))?.result).toBe('updated');
+      expect(installerCalls(await box.calls())).toHaveLength(1);
+    });
+
     it('takes a request made while it runs as handled by that run', async () => {
       await requestUpdate(ctx.db);
       const box = await host({ requestDuringInstall: true });
@@ -523,6 +555,21 @@ describe.skipIf(!TEST_DATABASE_URL)('update helper: one tick', () => {
       expect(installerCalls(await box.calls())).toHaveLength(1);
       expect((await getUpdateAttempt(ctx.db))?.result).toBe('updated');
     });
+
+    it.skipIf(!hasFlock)(
+      'hands its lock on the install folder to the installer it runs',
+      async () => {
+        await requestUpdate(ctx.db);
+        const box = await host();
+
+        await tick(box);
+
+        const calls = await box.calls();
+        expect(calls.indexOf('lock: the installer holds the install folder')).toBe(
+          calls.findIndex((call) => call.startsWith('installer ')) + 1,
+        );
+      },
+    );
 
     it.skipIf(!hasFlock)(
       'waits, starting nothing, while an installer run by hand holds the install folder',

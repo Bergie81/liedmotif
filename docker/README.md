@@ -106,6 +106,10 @@ counts as handled by it. When one is due, the helper:
 5. records the result: `updated`, or `update-failed` when the installer fails
    or the release cannot be looked up or downloaded.
 
+An attempt with no result (the helper was stopped during it, by a reboot for
+example) gets `update-failed` on the next run that holds the install folder's
+lock, so Settings → Updates never shows it as running for good.
+
 The helper takes nothing from the app but "please update": no version, flag or
 command. The attempt in `app_settings` holds only its start, end, result and
 the from- and to-version. Everything else, the installer's output included,
@@ -120,7 +124,8 @@ Liedmotif install or update is running" before it changes anything.
 The helper runs the installer as root, but the install stays the user's:
 root's run gives the unpacked release files the install folder's owner, and
 `.env` keeps its owner and mode when the installer moves `LIEDMOTIF_VERSION`,
-so the next run by hand works as before.
+so the next run by hand works as before. Root's own copy of the helper comes
+from the downloaded release, never from the install folder.
 
 The installer skips the helper, in one printed line, on a machine without
 systemd and for an install from a source checkout (`LIEDMOTIF_SOURCE_DIR`); a

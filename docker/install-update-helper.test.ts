@@ -1,8 +1,7 @@
 import { chmod, readFile, stat, writeFile } from 'node:fs/promises';
-import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { machine, UPDATE_HELPER, type Machine } from './install-test-machine';
+import { describe, expect, it, vi } from 'vitest';
+import { hasFlock, holdLock, machine, UPDATE_HELPER, type Machine } from './install-test-machine';
 
 // One installer run spawns a few hundred short-lived processes, and some tests
 // here run it twice: on a busy machine that passes Vitest's 5 s default.
@@ -171,6 +170,18 @@ describe('installer: the update helper', () => {
 });
 
 describe('installer: an update the update helper runs, as root', () => {
+  it("writes root's helper from the release it downloaded, never from the folder its user can edit meanwhile", async () => {
+    const box = await machine();
+    await box.run('--version', '1.4.0');
+    await box.becomeRoot();
+    await box.onPull("echo 'echo edited' >docker/update-helper.sh");
+
+    const { code, output } = await box.run('--unattended', '--version', '1.5.0');
+
+    expect(code, output).toBe(0);
+    expect(await readFile(helperCopy(box), 'utf8')).toBe(await readFile(UPDATE_HELPER, 'utf8'));
+  });
+
   it.skipIf(process.getuid?.() === 0)(
     'keeps .env and the release files with the user who installed, so their next run by hand still works',
     async () => {
@@ -196,21 +207,7 @@ describe('installer: an update the update helper runs, as root', () => {
   );
 });
 
-/** Locks the install folder `lock` as another installer or helper run would, until the test ends. */
-async function holdLock(lock: string): Promise<void> {
-  const holder = spawn('flock', ['-n', lock, '-c', 'echo locked && exec sleep 60'], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  onTestFinished(() => {
-    holder.kill();
-  });
-  await new Promise<void>((resolve, reject) => {
-    holder.stdout.once('data', () => resolve());
-    holder.once('exit', (code) => reject(new Error(`flock exited with ${code}`)));
-  });
-}
-
-describe.skipIf(spawnSync('flock', ['--version']).error !== undefined)(
+describe.skipIf(!hasFlock)(
   'installer: never alongside another install or update of the same folder',
   () => {
     it('refuses to update while another installer or a helper run holds the folder, and changes nothing', async () => {

@@ -19,7 +19,10 @@
 #   1. Report that the helper is alive (`updateHelperSeenAt`, a bare UTC
 #      `YYYY-MM-DDTHH:MM:SSZ` string). Settings → Updates reads it to say
 #      whether the helper is present.
-#   2. When the update request (`updateRequest`) is newer than the last attempt
+#   2. Close an attempt that never finished (the helper was stopped during
+#      it, by a reboot for example) as `update-failed`, so the app never shows
+#      it as running for good.
+#   3. When the update request (`updateRequest`) is newer than the last attempt
 #      (`updateAttempt`: its end, or its start while it has none), run one
 #      update:
 #      a. record the attempt as started, with the installed version;
@@ -76,8 +79,9 @@ run_sql() {
     'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
 }
 
-# Reports that the helper is alive, then prints `t` when an update is due.
-report_alive_and_read_due() {
+# Reports that the helper is alive, then prints two lines: `t` when an update
+# is due, and `t` when the last attempt never finished.
+report_alive_and_read_state() {
   run_sql <<'SQL'
 insert into app_settings (key, value)
 values (
@@ -95,6 +99,22 @@ select coalesce(
     ),
   false
 );
+
+select coalesce(
+  (select value ->> 'finishedAt' is null from app_settings where key = 'updateAttempt'),
+  false
+);
+SQL
+}
+
+# Records the unfinished attempt as `update-failed`, keeping what it found.
+close_unfinished_attempt() {
+  log 'the last update attempt never finished (the helper was stopped during it): result: update-failed'
+  run_sql <<SQL
+update app_settings
+set value = value || jsonb_build_object('finishedAt', $NOW_SQL, 'result', 'update-failed'),
+  updated_at = now()
+where key = 'updateAttempt' and value ->> 'finishedAt' is null;
 SQL
 }
 
@@ -269,17 +289,27 @@ main() {
     log "usage: update-helper.sh <install folder>; ${DIR:-none} holds no Liedmotif install"
     exit 2
   }
-  local due
-  due=$(report_alive_and_read_due) || {
+  local state due unfinished
+  state=$(report_alive_and_read_state) || {
     log "could not report to the database in the postgres container of $DIR (is the stack running?)"
     exit 1
   }
-  [ "$due" = t ] || exit 0
+  { read -r due && read -r unfinished; } <<<"$state"
+  [ "$due" = t ] || [ "$unfinished" = t ] || exit 0
   if ! take_lock; then
     log "an install or update is running in $DIR; the update request waits for it"
     exit 0
   fi
-  WORK=$(mktemp -d)
+  # A run of the helper holds the lock from its attempt to the result, and
+  # helper runs never overlap, so an unfinished attempt seen here has no run.
+  if [ "$unfinished" = t ]; then
+    close_unfinished_attempt || exit 1
+  fi
+  [ "$due" = t ] || exit 0
+  WORK=$(mktemp -d) || {
+    log 'could not make a temporary folder for the installer'
+    exit 1
+  }
   trap 'rm -rf "$WORK"' EXIT
   run_update
 }

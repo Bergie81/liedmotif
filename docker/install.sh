@@ -455,7 +455,11 @@ download_release() {
   curl -fsSL -o "$TMP/release.tar.gz" "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" ||
     fail "could not download Liedmotif $TAG." \
       "check that $TAG is listed at https://github.com/$REPO/releases, then run the same command again."
-  tar -xzf "$TMP/release.tar.gz" --strip-components=1 -C "$DIR" ||
+  # A second unpack, in this run's own temp folder, which the folder's owner
+  # cannot change: root's copy of the update helper comes from there.
+  { tar -xzf "$TMP/release.tar.gz" --strip-components=1 -C "$DIR" &&
+    mkdir "$TMP/release" &&
+    tar -xzf "$TMP/release.tar.gz" --strip-components=1 -C "$TMP/release"; } ||
     fail "could not unpack the release into $DIR." "check the free disk space (df -h), then run the same command again."
   # Root's tar gives every file the archive's owner; the folder's owner must be
   # able to replace them on a later run by hand.
@@ -849,12 +853,13 @@ verify() {
   done
 }
 
-# The Update helper: docker/update-helper.sh, which every release carries,
-# run as root once a minute by a systemd timer. It reaches the app only through
-# the database, in the Compose Postgres container. The service runs root's own
-# copy of the script, written beside the units, so root never runs a file the
-# user who installed can edit. Every run rewrites the copy and both units and
-# restarts the timer alone: a timer restart leaves a helper run in progress
+# The Update helper: docker/update-helper.sh, which every release carries, run
+# as root once a minute by a systemd timer. It reaches the app only through the
+# database, in the Compose Postgres container. The service runs root's own copy
+# of the script, written beside the units from the downloaded release, so root
+# never runs a file the user who installed can edit, not even one they change in
+# the install folder while this runs. Every run rewrites the copy and both units
+# and restarts the timer alone: a timer restart leaves a helper run in progress
 # alone, and the run may be the one that started this installer. A oneshot
 # service is never started again while it runs, so runs never overlap, and it
 # has no start timeout, so a slow pull or worker drain is never cut short. The
@@ -879,7 +884,7 @@ install_update_helper() {
   step "Setting up the update helper"
   # A subshell, so a root step that cannot run (`fail` exits) only ends it.
   (
-    write_system_file "$helper" <"$DIR/docker/update-helper.sh" &&
+    write_system_file "$helper" <"$TMP/release/docker/update-helper.sh" &&
       as_root chown root:root "$helper" &&
       as_root chmod 644 "$helper" &&
       {

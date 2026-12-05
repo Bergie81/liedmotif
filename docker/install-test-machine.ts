@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,6 +156,8 @@ export interface Machine {
   addContainer: (container: Container) => Promise<void>;
   /** Runs every later installer run as root, as the update helper runs it. */
   becomeRoot: () => Promise<void>;
+  /** Runs the shell `script` in the install folder at every later `docker compose pull`. */
+  onPull: (script: string) => Promise<void>;
   envFile: () => Promise<string>;
   env: () => Promise<Record<string, string>>;
 }
@@ -221,6 +223,7 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
   // because it may be empty.
   const containersFile = join(root, 'containers');
   const rootFile = join(root, 'root');
+  const pullHook = join(root, 'pull-hook');
 
   await copyFile(ENV_EXAMPLE, join(release, '.env.example'));
   await copyFile(CADDYFILE, join(release, 'Caddyfile'));
@@ -326,6 +329,7 @@ echo "docker $* (in $(pwd))" >>'${callsFile}'
 case "$1 $2" in
   'compose pull' | 'compose build')
     echo "$2 \${LIEDMOTIF_VERSION:-$(sed -n 's/^LIEDMOTIF_VERSION=//p' .env 2>/dev/null | tail -n 1)}" >>'${imageVersionsFile}'
+    [ "$2" != pull ] || [ ! -f '${pullHook}' ] || sh '${pullHook}'
     ;;
 esac
 if [ -f '${dockerFails}' ] && printf '%s\\n' "$*" | grep -qF -f '${dockerFails}'; then
@@ -378,8 +382,8 @@ EOF
     ;;
 esac`,
     'apt-get': `echo "apt-get $*" >>'${callsFile}'`,
-    // Logged only: the tests never run as root, so a real one could not give a
-    // file to root or to another user.
+    // Logged only: a real one could give a file to root or to another user only
+    // when the tests run as root.
     chown: `echo "chown $*" >>'${callsFile}'`,
     sysctl: `echo "sysctl $*" >>'${callsFile}'`,
     systemctl: `echo "systemctl $*" >>'${callsFile}'
@@ -491,12 +495,30 @@ esac`,
     addContainer: ({ project = 'liedmotif', workingDir = '', running = true }) =>
       appendFile(containersFile, `${project}\t${running ? 'running' : 'exited'}\t${workingDir}\n`),
     becomeRoot: () => writeFile(rootFile, ''),
+    onPull: (script) => writeFile(pullHook, script),
     envFile,
     env: async () => parseEnv(await envFile()),
   };
 }
 
 /** The active `KEY=value` lines; a key set twice is a test failure, not a merge. */
+/** Whether this host has `flock`, which the install lock needs. */
+export const hasFlock = spawnSync('flock', ['--version']).error === undefined;
+
+/** Locks the install folder `lock` as another installer or helper run would, until the test ends. */
+export async function holdLock(lock: string): Promise<void> {
+  const holder = spawn('flock', ['-n', lock, '-c', 'echo locked && exec sleep 60'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  onTestFinished(() => {
+    holder.kill();
+  });
+  await new Promise<void>((resolve, reject) => {
+    holder.stdout.once('data', () => resolve());
+    holder.once('exit', (code) => reject(new Error(`flock exited with ${code}`)));
+  });
+}
+
 export function parseEnv(text: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of text.split('\n')) {
