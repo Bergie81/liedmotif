@@ -210,7 +210,8 @@ export async function getUpdateCheck(db: DbOrTx): Promise<UpdateCheck> {
 
 /**
  * Store one lookup's outcome: a good answer replaces the newest version and
- * its time; a failure only records its time, so the last good answer stands.
+ * its time and clears the failure; a failure only records its time, so the
+ * last good answer stands.
  */
 export async function recordUpdateCheck(
   db: DbOrTx,
@@ -218,7 +219,7 @@ export async function recordUpdateCheck(
   at: Date = new Date(),
 ): Promise<UpdateCheck> {
   const patch: Partial<UpdateCheck> = lookup.ok
-    ? { newestVersion: lookup.version, checkedAt: at.toISOString() }
+    ? { newestVersion: lookup.version, checkedAt: at.toISOString(), failedAt: null }
     : { failedAt: at.toISOString() };
   return updateSetting(db, APP_SETTINGS_KEYS.updateCheck, DEFAULT_UPDATE_CHECK, patch);
 }

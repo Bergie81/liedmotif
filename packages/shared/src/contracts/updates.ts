@@ -12,8 +12,8 @@ import { z } from 'zod';
  * The last check for a new release.
  * - `newestVersion` / `checkedAt`: the last good answer (`X.Y.Z`, no leading
  *   `v`) and when it came in.
- * - `failedAt`: when a check last failed. A failure never clears the last good
- *   answer; the check counts as failed while `failedAt` is the newer of the two.
+ * - `failedAt`: when a check last failed, cleared by the next good answer. A
+ *   failure never clears the last good answer.
  */
 export interface UpdateCheck {
   newestVersion: string | null;

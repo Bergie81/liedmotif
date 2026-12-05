@@ -157,6 +157,13 @@ export const APP_ROUTES: readonly AppRoute[] = [
     adminOnly: true,
   },
   {
+    path: '/settings/updates',
+    label: 'Settings › Updates',
+    description:
+      'See which version runs and the newest release, check for a new one now, turn the daily update check on or off, and how to update.',
+    adminOnly: true,
+  },
+  {
     path: '/settings/diagnostics',
     label: 'Settings › Diagnostics & Worker',
     description: 'Check that providers, storage and the background worker are running properly.',

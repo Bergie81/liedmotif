@@ -11,10 +11,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { shownToasts, toast } from '@/lib/toast';
 import { UpdatesPanel } from './updates-panel';
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   toast.dismiss();
+  router.refresh.mockClear();
 });
 
 function overview(patch: Partial<UpdatesOverview> = {}): UpdatesOverview {
@@ -147,4 +151,38 @@ it('keeps the saved preference when saving fails, and reports the failure as a t
     ]),
   );
   expect(choice('Notify me').getAttribute('aria-pressed')).toBe('true');
+});
+
+it('re-reads the app shell after Check now, so the Settings dot shows the new answer', async () => {
+  serve(newer);
+  render(h(UpdatesPanel, { initial: overview() }));
+
+  fireEvent.click(checkNow());
+
+  await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+});
+
+it('keeps a preference saved while Check now was still waiting for GitHub', async () => {
+  let answerCheck: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      url === '/api/settings/updates/check'
+        ? new Promise<Response>((resolve) => (answerCheck = resolve))
+        : Promise.resolve(Response.json({ ok: true, data: overview({ preference: 'off' }) })),
+    ),
+  );
+  render(h(UpdatesPanel, { initial: overview() }));
+
+  fireEvent.click(checkNow());
+  fireEvent.click(choice('Off'));
+  await waitFor(() => expect(choice('Off').getAttribute('aria-pressed')).toBe('true'));
+  answerCheck(Response.json({ ok: true, data: newer }));
+
+  await waitFor(() =>
+    expect(shownToasts()).toContainEqual(
+      expect.objectContaining({ message: 'Liedmotif 0.2.0 is available.' }),
+    ),
+  );
+  expect(choice('Off').getAttribute('aria-pressed')).toBe('true');
 });

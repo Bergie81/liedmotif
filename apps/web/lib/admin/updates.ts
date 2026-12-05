@@ -74,11 +74,18 @@ export const readUpdateSignals = cache(async function readUpdateSignals(
   };
 });
 
-/** Close the Update notice for `version`; the dot and the hub label stay. */
+/**
+ * Close the Update notice for `version`; the dot and the hub label stay. A
+ * stale tab closing an older release's notice never lowers the stored version,
+ * so a newer notice closed elsewhere stays closed.
+ */
 export async function dismissUpdateNoticeFor(
   db: Database,
   version: string,
 ): Promise<UpdatesOverview> {
-  await dismissUpdateNotice(db, version);
+  const dismissed = await getDismissedUpdateVersion(db);
+  if (dismissed === null || isUpdateAvailable(version, dismissed)) {
+    await dismissUpdateNotice(db, version);
+  }
   return readUpdatesOverview(db);
 }

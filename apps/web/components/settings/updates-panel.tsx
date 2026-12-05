@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
 import {
   LIEDMOTIF_REPOSITORY,
@@ -99,6 +100,7 @@ function Command({ label, children }: { label: string; children: string }) {
 }
 
 export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
+  const router = useRouter();
   const [overview, setOverview] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [savingPreference, setSavingPreference] = useState(false);
@@ -115,7 +117,9 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
       toast.error(result.message, { key: PREFERENCE_KEY });
       return;
     }
-    setOverview(result.data);
+    // Only the preference: a Check now still on its way owns the check fields.
+    setOverview((current) => ({ ...current, preference: result.data.preference }));
+    router.refresh();
     const saved = PREFERENCE_CHOICES.find((choice) => choice.value === result.data.preference);
     if (saved) toast.success(saved.saved, { key: PREFERENCE_KEY });
   }
@@ -133,7 +137,10 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
       return;
     }
     const checked = result.data;
-    setOverview(checked);
+    // Everything but the preference, which a save made meanwhile owns.
+    setOverview((current) => ({ ...checked, preference: current.preference }));
+    // The shell's Settings dot and the hub label read the stored check.
+    router.refresh();
     if (checked.checkFailed) {
       toast.error('Could not reach GitHub. Try again later.', { key: CHECK_KEY });
     } else if (checked.updateAvailable) {
@@ -243,8 +250,9 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
               <Command label="Laptop or source install">{SOURCE_COMMANDS}</Command>
             </SettingsCard>
             <SettingsFootnote>
-              Run the installer line on the server, with the --domain and --dir you installed with.
-              Run the laptop lines in your liedmotif folder.
+              Run the installer line on the server. Installed with --domain or --dir? End the line
+              with bash -s -- and those flags instead of bash, for example bash -s -- --domain
+              music.example.com. Run the laptop lines in your liedmotif folder.
             </SettingsFootnote>
             <p className="mt-3 text-[13px]">
               <DocsLink path="updates">The update guide</DocsLink>

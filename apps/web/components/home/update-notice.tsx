@@ -7,12 +7,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CircleArrowUp, X } from 'lucide-react';
 import type { UpdatesOverview } from '@liedmotif/shared';
 import { apiFetchJson } from '@/lib/http/api-fetch';
 import { toast } from '@/lib/toast';
 
 export function UpdateNotice({ version }: { version: string }) {
+  const router = useRouter();
   const [closed, setClosed] = useState(false);
   if (closed) return null;
 
@@ -24,7 +26,10 @@ export function UpdateNotice({ version }: { version: string }) {
     if (!result.ok) {
       setClosed(false);
       toast.error(result.message, { key: 'update-notice' });
+      return;
     }
+    // A cached start screen replayed on back-navigation would show it again.
+    router.refresh();
   }
 
   return (

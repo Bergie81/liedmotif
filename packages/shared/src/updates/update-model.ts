@@ -61,8 +61,12 @@ export function isUpdateDotShown(newest: string | null, running: string): boolea
   return isUpdateAvailable(newest, running);
 }
 
-/** The newest check attempt failed (the last good answer, if any, still stands). */
+/**
+ * The newest check attempt failed (the last good answer, if any, still stands).
+ * A good answer clears `failedAt`, so a failure in the same millisecond as the
+ * last good answer still counts as the newer of the two.
+ */
 export function lastCheckFailed(check: UpdateCheck): boolean {
   if (!check.failedAt) return false;
-  return !check.checkedAt || Date.parse(check.failedAt) > Date.parse(check.checkedAt);
+  return !check.checkedAt || Date.parse(check.failedAt) >= Date.parse(check.checkedAt);
 }

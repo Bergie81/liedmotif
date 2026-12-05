@@ -214,6 +214,19 @@ describe.skipIf(skip)('POST /api/settings/updates/check', () => {
     expect(Date.parse(data.check.failedAt)).toBeGreaterThanOrEqual(Date.parse(good.checkedAt));
   });
 
+  it('clears the failure once a later check reaches GitHub', async () => {
+    githubUnreachable();
+    await checkNow();
+
+    githubRedirectsTo(`v${NEWER}`);
+    const { data } = await (await checkNow()).json();
+
+    expect(data).toMatchObject({
+      check: { newestVersion: NEWER, failedAt: null },
+      checkFailed: false,
+    });
+  });
+
   it('records a failure when the repository has no release', async () => {
     vi.stubGlobal(
       'fetch',
@@ -256,6 +269,18 @@ describe.skipIf(skip)('POST /api/settings/updates/dismiss', () => {
     const { data } = await (await checkNow()).json();
 
     expect(data).toMatchObject({ check: { newestVersion: NEWEST }, noticeShown: true });
+  });
+
+  it('keeps a newer dismissal when a stale tab closes the notice for an older release', async () => {
+    githubRedirectsTo(`v${NEWEST}`);
+    await checkNow();
+    await dismissNotice({ version: NEWEST });
+
+    const res = await dismissNotice({ version: NEWER });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.noticeShown).toBe(false);
+    expect(await getDismissedUpdateVersion(testDb.db)).toBe(NEWEST);
   });
 
   it('rejects anything that is not a release version', async () => {

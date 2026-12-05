@@ -59,6 +59,16 @@ describe('lastCheckFailed', () => {
     ).toBe(true);
   });
 
+  it('is true when the failure came in the same millisecond as the last good answer', () => {
+    expect(
+      lastCheckFailed({
+        newestVersion: '0.2.0',
+        checkedAt: '2026-12-05T08:00:00.000Z',
+        failedAt: '2026-12-05T08:00:00.000Z',
+      }),
+    ).toBe(true);
+  });
+
   it('is false once a later check succeeded', () => {
     expect(
       lastCheckFailed({
