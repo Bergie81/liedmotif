@@ -1,8 +1,9 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check and saves the preference, whether the Update helper reports
-// and its last attempt, Check now asks GitHub and stores the answer, Update now
-// leaves a request for the helper, the shell and start screen read the dot and
-// the Update notice, and the Admin closes the notice for a version.
+// the stored update check, whether the Update helper reports and its last
+// attempt, and saves the preference; Check now asks GitHub and stores the
+// answer, Update now leaves a request for the helper, the shell and start
+// screen read the dot and the Update notice, and the Admin closes the notice
+// for a version.
 
 import { cache } from 'react';
 import {

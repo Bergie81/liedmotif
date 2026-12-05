@@ -9,11 +9,10 @@
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
 // `updateDismissedVersion`, `updateHelperSeenAt`, `updateRequest` /
 // `updateAttempt` / `updateAutomaticVersion` (updates through the Update
-// helper), and `instanceAlerts`.
-// Defaults are merged on read. Writes patch the stored jsonb rather than
-// restating it, except the ones that replace a whole value: `backupRequest`,
-// `updateRequest`, and `instanceAlerts`, where a recovery removes keys a patch
-// could not.
+// helper), and `instanceAlerts`. Defaults are merged on read. Writes patch the
+// stored jsonb rather than restating it, except the ones that replace a whole
+// value: `backupRequest`, `updateRequest`, and `instanceAlerts`, where a
+// recovery removes keys a patch could not.
 
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -265,7 +264,7 @@ export async function getUpdateHelperSeenAt(db: DbOrTx): Promise<string | null> 
 }
 
 /** Ask the Update helper to update to the newest release; it picks the request up within a minute. */
-export async function requestUpdate(db: Database, at: Date = new Date()): Promise<UpdateRequest> {
+export async function requestUpdate(db: DbOrTx, at: Date = new Date()): Promise<UpdateRequest> {
   const request: UpdateRequest = { requestedAt: at.toISOString() };
   await writeSetting(db, APP_SETTINGS_KEYS.updateRequest, request);
   return request;
@@ -280,12 +279,11 @@ export async function requestAutomaticUpdate(
   version: string,
   at: Date = new Date(),
 ): Promise<UpdateRequest> {
-  const request: UpdateRequest = { requestedAt: at.toISOString() };
-  await withTransaction(db, async (tx) => {
-    await writeSetting(tx, APP_SETTINGS_KEYS.updateRequest, request);
+  return withTransaction(db, async (tx) => {
+    const request = await requestUpdate(tx, at);
     await writeSetting(tx, APP_SETTINGS_KEYS.updateAutomaticVersion, version);
+    return request;
   });
-  return request;
 }
 
 /** The release the last automatic update request was for; `null` before the first. */

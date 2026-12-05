@@ -1,10 +1,10 @@
 // In-app updates: the Admin's update preference, what the Instance last
 // learned about the newest Liedmotif release (`updateCheck` in `app_settings`),
 // the release the Admin closed the Update notice for
-// (`updateDismissedVersion`), when the Update helper on the host last
-// reported (`updateHelperSeenAt`), the update request (`updateRequest`) and the
-// helper's last attempt (`updateAttempt`). Whether an update is available is never stored:
-// it is computed at read time against the running version
+// (`updateDismissedVersion`), when the Update helper on the host last reported
+// (`updateHelperSeenAt`), the update request (`updateRequest`) and the helper's
+// last attempt (`updateAttempt`). Whether an update is available is never
+// stored: it is computed at read time against the running version
 // (`isUpdateAvailable`), so it turns false by itself once the Instance runs the
 // newest release.
 

@@ -865,7 +865,8 @@ verify() {
 # has no start timeout, so a slow pull or worker drain is never cut short. The
 # app is already running here, so a failure only warns.
 install_update_helper() {
-  local units="$ETC/systemd/system" helper="$ETC/systemd/system/$UPDATE_HELPER_UNIT.sh"
+  local units="$ETC/systemd/system"
+  local helper="$units/$UPDATE_HELPER_UNIT.sh"
   if [ -n "$SOURCE_DIR" ]; then
     step "Skipping the update helper: an install from a source checkout updates with its own commands"
     # A release install that moved to a checkout keeps no helper of its own:
