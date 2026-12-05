@@ -8,7 +8,8 @@
 // (instance backups), `assistant` (the Assistant access every Member starts
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
 // `updateDismissedVersion`, `updateHelperSeenAt`, `updateRequest` /
-// `updateAttempt` (updates through the Update helper), and `instanceAlerts`.
+// `updateAttempt` / `updateAutomaticVersion` (updates through the Update
+// helper), and `instanceAlerts`.
 // Defaults are merged on read. Writes patch the stored jsonb rather than
 // restating it, except the ones that replace a whole value: `backupRequest`,
 // `updateRequest`, and `instanceAlerts`, where a recovery removes keys a patch
@@ -37,7 +38,7 @@ import {
   type UpdateRequest,
 } from '@liedmotif/shared';
 import type { Database } from '../client';
-import type { DbOrTx } from '../transactions';
+import { withTransaction, type DbOrTx } from '../transactions';
 import { APP_SETTINGS_KEYS, appSettings, defaultUsageLimits } from '../schema';
 import type { InstanceAlertsState, InstanceSettings, UsageLimits } from '../schema/types';
 
@@ -48,7 +49,7 @@ export async function readSetting<T>(db: DbOrTx, key: string): Promise<T | null>
 }
 
 /** Upsert one settings value by key (insert, or overwrite the existing value). */
-export async function writeSetting(db: Database, key: string, value: unknown): Promise<void> {
+export async function writeSetting(db: DbOrTx, key: string, value: unknown): Promise<void> {
   await db
     .insert(appSettings)
     .values({ key, value })
@@ -268,6 +269,29 @@ export async function requestUpdate(db: Database, at: Date = new Date()): Promis
   const request: UpdateRequest = { requestedAt: at.toISOString() };
   await writeSetting(db, APP_SETTINGS_KEYS.updateRequest, request);
   return request;
+}
+
+/**
+ * An automatic update: the same request Update now writes, and the release it
+ * is for, together, so the worker never requests that release twice.
+ */
+export async function requestAutomaticUpdate(
+  db: Database,
+  version: string,
+  at: Date = new Date(),
+): Promise<UpdateRequest> {
+  const request: UpdateRequest = { requestedAt: at.toISOString() };
+  await withTransaction(db, async (tx) => {
+    await writeSetting(tx, APP_SETTINGS_KEYS.updateRequest, request);
+    await writeSetting(tx, APP_SETTINGS_KEYS.updateAutomaticVersion, version);
+  });
+  return request;
+}
+
+/** The release the last automatic update request was for; `null` before the first. */
+export async function getAutomaticUpdateVersion(db: DbOrTx): Promise<string | null> {
+  const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateAutomaticVersion);
+  return typeof stored === 'string' ? stored : null;
 }
 
 /** The latest update request; `null` before the first, or when what is stored is not one. */

@@ -1,5 +1,5 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check and preference, whether the Update helper reports
+// the stored update check and saves the preference, whether the Update helper reports
 // and its last attempt, Check now asks GitHub and stores the answer, Update now
 // leaves a request for the helper, the shell and start screen read the dot and
 // the Update notice, and the Admin closes the notice for a version.
@@ -16,6 +16,7 @@ import {
   getUsageLimits,
   recordUpdateCheck,
   requestUpdate,
+  setUpdatePreference,
   type Database,
 } from '@liedmotif/db';
 import {
@@ -28,6 +29,7 @@ import {
   updateHelperState,
   updatesPageOffer,
   type UpdateCheck,
+  type UpdatePreference,
   type UpdatesOverview,
 } from '@liedmotif/shared';
 import { APP_VERSION } from './app-version';
@@ -55,13 +57,38 @@ async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOver
     releaseNotesUrl: check.newestVersion ? releaseNotesUrl(check.newestVersion) : null,
     helper,
     helperSeenAt,
-    offer: updatesPageOffer({ updateAvailable, helper, request, attempt }),
+    offer: updatesPageOffer({
+      updateAvailable,
+      helper,
+      request,
+      attempt,
+      runningVersion: APP_VERSION,
+    }),
   };
 }
 
 /** Everything the Updates page shows. */
 export async function readUpdatesOverview(db: Database): Promise<UpdatesOverview> {
   return overviewOf(db, await getUpdateCheck(db));
+}
+
+/**
+ * Save the update preference. Install automatically is refused (`saved:
+ * false`) while the Update helper does not report: no helper would carry out
+ * the request the worker writes.
+ */
+export async function saveUpdatePreference(
+  db: Database,
+  preference: UpdatePreference,
+): Promise<{ saved: boolean; overview: UpdatesOverview }> {
+  if (
+    preference === 'automatic' &&
+    updateHelperState(await getUpdateHelperSeenAt(db), new Date()) !== 'present'
+  ) {
+    return { saved: false, overview: await readUpdatesOverview(db) };
+  }
+  await setUpdatePreference(db, preference);
+  return { saved: true, overview: await readUpdatesOverview(db) };
 }
 
 /** Check now: one lookup, stored either way; `checkFailed` says whether GitHub answered. */

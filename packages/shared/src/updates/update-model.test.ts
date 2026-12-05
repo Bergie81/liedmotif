@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isAutomaticUpdateDue,
   isUpdateAvailable,
   isUpdateDotShown,
   isUpdateNoticeShown,
@@ -166,7 +167,13 @@ describe('updatesPageOffer', () => {
     result: null,
     toVersion: null,
   };
-  const quiet = { updateAvailable: true, helper: 'present', request: null, attempt: null } as const;
+  const quiet = {
+    updateAvailable: true,
+    helper: 'present',
+    request: null,
+    attempt: null,
+    runningVersion: '0.1.1',
+  } as const;
 
   it('offers Update now, and no commands, when an update is available and the helper reports', () => {
     expect(updatesPageOffer(quiet)).toEqual({
@@ -234,5 +241,107 @@ describe('updatesPageOffer', () => {
     expect(
       updatesPageOffer({ ...quiet, updateAvailable: false, attempt: finished }).lastAttempt,
     ).toEqual(finished);
+  });
+
+  it('hides a failed attempt once the running version is at or past its target', () => {
+    for (const result of ['update-failed', 'backup-failed'] as const) {
+      const failed: UpdateAttempt = { ...finished, result, toVersion: '0.2.0' };
+      const runningOn = (runningVersion: string) =>
+        updatesPageOffer({ ...quiet, runningVersion, attempt: failed }).lastAttempt;
+      expect(runningOn('0.1.1'), result).toEqual(failed);
+      expect(runningOn('0.2.0'), result).toBeNull();
+      expect(runningOn('0.2.1'), result).toBeNull();
+    }
+  });
+
+  it('keeps a failed attempt that never learned its target, and a success at any version', () => {
+    const unknownTarget: UpdateAttempt = { ...finished, result: 'update-failed', toVersion: null };
+    expect(
+      updatesPageOffer({ ...quiet, runningVersion: '9.9.9', attempt: unknownTarget }).lastAttempt,
+    ).toEqual(unknownTarget);
+    expect(
+      updatesPageOffer({ ...quiet, runningVersion: '0.2.0', attempt: finished }).lastAttempt,
+    ).toEqual(finished);
+  });
+});
+
+describe('isAutomaticUpdateDue', () => {
+  // 04:30 in Berlin on a winter night (UTC+1).
+  const due = {
+    preference: 'automatic',
+    newestVersion: '0.2.0',
+    updateNowOffered: true,
+    lastAutomaticVersion: null,
+    timezone: 'Europe/Berlin',
+    now: new Date('2026-12-05T03:30:00Z'),
+    lastTrackPlayedAt: null,
+    generationInFlight: false,
+  } as const;
+
+  it('is due at night, with Install automatically on, an update offered and nobody listening', () => {
+    expect(isAutomaticUpdateDue(due)).toBe(true);
+  });
+
+  it('is never due unless the preference is Install automatically', () => {
+    expect(isAutomaticUpdateDue({ ...due, preference: 'notify' })).toBe(false);
+    expect(isAutomaticUpdateDue({ ...due, preference: 'off' })).toBe(false);
+  });
+
+  it('is never due without an update offered', () => {
+    expect(isAutomaticUpdateDue({ ...due, updateNowOffered: false })).toBe(false);
+  });
+
+  it('is due only from 04:00 to 06:00 in the Instance timezone', () => {
+    const at = (iso: string) => isAutomaticUpdateDue({ ...due, now: new Date(iso) });
+    // Berlin is UTC+1 in December.
+    expect(at('2026-12-05T02:59:59Z')).toBe(false); // 03:59:59
+    expect(at('2026-12-05T03:00:00Z')).toBe(true); // 04:00
+    expect(at('2026-12-05T04:59:59Z')).toBe(true); // 05:59:59
+    expect(at('2026-12-05T05:00:00Z')).toBe(false); // 06:00
+    // The same instant is 04:30 in Berlin but 22:30 in New York.
+    expect(isAutomaticUpdateDue({ ...due, timezone: 'America/New_York' })).toBe(false);
+  });
+
+  it('keeps the window on local time across a DST change', () => {
+    const at = (iso: string) => isAutomaticUpdateDue({ ...due, now: new Date(iso) });
+    // Berlin springs forward on 2026-03-29 (02:00 -> 03:00, now UTC+2).
+    expect(at('2026-03-29T02:30:00Z')).toBe(true); // 04:30 CEST
+    expect(at('2026-03-29T04:30:00Z')).toBe(false); // 06:30 CEST
+    expect(at('2026-03-28T02:30:00Z')).toBe(false); // 03:30 CET, the night before
+    // Berlin falls back on 2026-10-25 (03:00 -> 02:00, now UTC+1).
+    expect(at('2026-10-25T03:30:00Z')).toBe(true); // 04:30 CET
+    expect(at('2026-10-25T02:30:00Z')).toBe(false); // 03:30 CET
+    expect(at('2026-10-24T04:30:00Z')).toBe(false); // 06:30 CEST, the night before
+  });
+
+  it('reads the window in UTC when the timezone is unknown', () => {
+    expect(isAutomaticUpdateDue({ ...due, timezone: 'Not/AZone' })).toBe(false); // 03:30 UTC
+    expect(
+      isAutomaticUpdateDue({
+        ...due,
+        timezone: 'Not/AZone',
+        now: new Date('2026-12-05T04:30:00Z'),
+      }),
+    ).toBe(true);
+  });
+
+  it('waits while a Track played in the last 15 minutes, or a generation is in flight', () => {
+    const minutesAgo = (minutes: number) => new Date(due.now.getTime() - minutes * 60_000);
+    expect(isAutomaticUpdateDue({ ...due, lastTrackPlayedAt: minutesAgo(1) })).toBe(false);
+    expect(isAutomaticUpdateDue({ ...due, lastTrackPlayedAt: minutesAgo(14) })).toBe(false);
+    expect(isAutomaticUpdateDue({ ...due, lastTrackPlayedAt: minutesAgo(15) })).toBe(true);
+    expect(isAutomaticUpdateDue({ ...due, lastTrackPlayedAt: minutesAgo(90) })).toBe(true);
+    expect(isAutomaticUpdateDue({ ...due, generationInFlight: true })).toBe(false);
+  });
+
+  it('counts a play reported a little ahead of this clock as listening now', () => {
+    const ahead = new Date(due.now.getTime() + 2 * 60_000);
+    expect(isAutomaticUpdateDue({ ...due, lastTrackPlayedAt: ahead })).toBe(false);
+  });
+
+  it('requests each version once: never one at or below the last automatic request', () => {
+    expect(isAutomaticUpdateDue({ ...due, lastAutomaticVersion: '0.2.0' })).toBe(false);
+    expect(isAutomaticUpdateDue({ ...due, lastAutomaticVersion: '0.3.0' })).toBe(false);
+    expect(isAutomaticUpdateDue({ ...due, lastAutomaticVersion: '0.1.9' })).toBe(true);
   });
 });

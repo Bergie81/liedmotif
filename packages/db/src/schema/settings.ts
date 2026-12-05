@@ -73,6 +73,12 @@ export const APP_SETTINGS_KEYS = {
   updateRequest: 'updateRequest',
   /** The Update helper's last attempt (`UpdateAttempt`), written only by the helper. */
   updateAttempt: 'updateAttempt',
+  /**
+   * The release the worker last requested an automatic update for (`X.Y.Z`),
+   * stored as the bare string, so it never requests that release, or an older
+   * one, again.
+   */
+  updateAutomaticVersion: 'updateAutomaticVersion',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

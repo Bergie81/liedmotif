@@ -106,7 +106,8 @@ export const updateRequestSchema = z.object({ requestedAt: settingTime });
  *   button is not offered and none is running.
  * - `running`: the helper's attempt has not ended, or a request waits for a
  *   helper that reports. Update now is refused meanwhile.
- * - `lastAttempt`: the last attempt that ended; null while one runs.
+ * - `lastAttempt`: the last attempt that ended; null while one runs, and for a
+ *   failed one once the running version is at or past the version it aimed for.
  */
 export interface UpdatesPageOffer {
   updateNow: boolean;
@@ -126,11 +127,11 @@ export type UpdatePreference = (typeof UPDATE_PREFERENCES)[number];
 export const DEFAULT_UPDATE_PREFERENCE: UpdatePreference = 'notify';
 
 /**
- * `PUT /api/settings/updates`. Install automatically needs the update helper
- * on the host, so the page offers, and the route accepts, Off and Notify me.
+ * `PUT /api/settings/updates`. Install automatically needs the Update helper
+ * on the host, so the route refuses it while the helper does not report.
  */
 export const updatePreferenceInputSchema = z.strictObject({
-  preference: z.enum(['off', 'notify']),
+  preference: z.enum(UPDATE_PREFERENCES),
 });
 
 /** `POST /api/settings/updates/dismiss`: close the Update notice for this release. */

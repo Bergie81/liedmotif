@@ -83,7 +83,8 @@ own. Settings → Updates shows the helper as present when it reported within
 the last 5 minutes, and otherwise as not reporting or not installed.
 
 The same run reads whether an update is due: the `updateRequest` key (only the
-time it was made) is newer than the helper's last attempt (`updateAttempt`:
+time it was made; Update now writes it, and so does the worker's
+`request-automatic-update` job with Install automatically on) is newer than the helper's last attempt (`updateAttempt`:
 its end, or its start while it has none). A request made while an attempt runs
 counts as handled by it. When one is due, the helper:
 

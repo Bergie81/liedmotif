@@ -43,6 +43,7 @@ describe('worker runner registry', () => {
     expect(RECURRING_CRONTAB).toContain('retry-saved-downloads');
     expect(RECURRING_CRONTAB).toContain('salvage-timed-out-finals');
     expect(RECURRING_CRONTAB).toContain('check-for-update');
+    expect(RECURRING_CRONTAB).toContain('request-automatic-update');
     // Every cron line parses and references a registered task.
     const scheduledTasks = parseCrontab(RECURRING_CRONTAB).map((item) => item.task);
     for (const task of scheduledTasks) {

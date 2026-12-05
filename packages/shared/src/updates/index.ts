@@ -5,6 +5,7 @@ export {
   type ReleaseLookup,
 } from './release-lookup';
 export {
+  isAutomaticUpdateDue,
   isUpdateAvailable,
   isUpdateDotShown,
   isUpdateNoticeShown,

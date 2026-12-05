@@ -3,6 +3,7 @@
 // guard — nothing here is owner-scoped.
 
 export * from './heartbeat-repo';
+export * from './instance-activity-repo';
 export * from './provider-activity-repo';
 export * from './recent-events-repo';
 export * from './queue-stats-repo';

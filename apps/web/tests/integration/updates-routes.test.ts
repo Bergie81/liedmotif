@@ -212,19 +212,36 @@ describe.skipIf(skip)('PUT /api/settings/updates', () => {
     expect(await getUpdatePreference(testDb.db)).toBe('notify');
   });
 
-  it('rejects an unknown value, and Install automatically while no update helper exists', async () => {
+  it('rejects an unknown value', async () => {
     await savePreference({ preference: 'off' });
 
-    for (const body of [
-      { preference: 'sometimes' },
-      { preference: 'automatic' },
-      { preference: 'off', extra: true },
-      {},
-    ]) {
+    for (const body of [{ preference: 'sometimes' }, { preference: 'off', extra: true }, {}]) {
       const res = await savePreference(body);
       expect(res.status, JSON.stringify(body)).toBe(400);
     }
     expect(await getUpdatePreference(testDb.db)).toBe('off');
+  });
+
+  it('saves Install automatically while the Update helper reports', async () => {
+    await store('updateHelperSeenAt', new Date().toISOString().replace(/\.\d+Z$/, 'Z'));
+
+    const res = await savePreference({ preference: 'automatic' });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.preference).toBe('automatic');
+    expect(await getUpdatePreference(testDb.db)).toBe('automatic');
+  });
+
+  it('refuses Install automatically while the Update helper is missing or silent', async () => {
+    for (const seenAt of [null, new Date(Date.now() - 60 * 60_000).toISOString()]) {
+      if (seenAt) await store('updateHelperSeenAt', seenAt);
+
+      const res = await savePreference({ preference: 'automatic' });
+
+      expect(res.status, String(seenAt)).toBe(409);
+      expect((await res.json()).error.code).toBe('conflict');
+    }
+    expect(await getUpdatePreference(testDb.db)).toBe('notify');
   });
 });
 

@@ -17,6 +17,7 @@ export {
 
 export {
   getAssistantAccess,
+  getAutomaticUpdateVersion,
   getBackupRequest,
   getBackupSchedule,
   getDismissedUpdateVersion,
@@ -33,6 +34,7 @@ export {
   getUsageLimits,
   readInstanceAlertsState,
   recordUpdateCheck,
+  requestAutomaticUpdate,
   requestBackup,
   requestUpdate,
   setUpdatePreference,

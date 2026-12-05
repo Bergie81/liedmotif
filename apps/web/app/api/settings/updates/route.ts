@@ -2,10 +2,9 @@
 // Member gets the same 401 as a signed-out caller.
 
 import { NextResponse } from 'next/server';
-import { setUpdatePreference } from '@liedmotif/db';
 import { updatePreferenceInputSchema } from '@liedmotif/shared';
-import { apiOk, parseJsonBody, requireAdminOwnerId } from '@/lib/http/api-response';
-import { readUpdatesOverview } from '@/lib/admin/updates';
+import { apiError, apiOk, parseJsonBody, requireAdminOwnerId } from '@/lib/http/api-response';
+import { readUpdatesOverview, saveUpdatePreference } from '@/lib/admin/updates';
 import { getDb } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +15,7 @@ export async function GET(request: Request) {
   return apiOk(await readUpdatesOverview(getDb()));
 }
 
-/** The update preference: Off or Notify me. */
+/** The update preference: Off, Notify me, or Install automatically while the Update helper reports. */
 export async function PUT(request: Request) {
   const admin = await requireAdminOwnerId(request);
   if (admin instanceof NextResponse) return admin;
@@ -28,7 +27,9 @@ export async function PUT(request: Request) {
   );
   if (input instanceof NextResponse) return input;
 
-  const db = getDb();
-  await setUpdatePreference(db, input.preference);
-  return apiOk(await readUpdatesOverview(db));
+  const { saved, overview } = await saveUpdatePreference(getDb(), input.preference);
+  if (!saved) {
+    return apiError('conflict', 'Install Automatically needs the update helper on the server.');
+  }
+  return apiOk(overview);
 }

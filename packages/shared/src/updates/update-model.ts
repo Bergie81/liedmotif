@@ -6,6 +6,7 @@ import type {
   UpdateAttempt,
   UpdateCheck,
   UpdateHelperState,
+  UpdatePreference,
   UpdateRequest,
   UpdatesPageOffer,
 } from '../contracts/updates';
@@ -111,6 +112,18 @@ function isRequestDue(request: UpdateRequest | null, attempt: UpdateAttempt | nu
 }
 
 /**
+ * A failed attempt still describes the Instance only while it runs below the
+ * version that attempt aimed for. Once an update by hand reached it, saying the
+ * old version still runs would be untrue.
+ */
+function isOvertaken(attempt: FinishedUpdateAttempt, runningVersion: string): boolean {
+  if (attempt.result !== 'update-failed' && attempt.result !== 'backup-failed') return false;
+  const target = parseRelease(attempt.toVersion);
+  const running = parseRelease(runningVersion);
+  return target !== null && running !== null && !isNewerRelease(target, running);
+}
+
+/**
  * What Settings → Updates offers. An attempt without an end runs whatever the
  * helper's reports say: it reports only between runs, so it falls silent
  * during a long update. A waiting request counts only while a helper reports
@@ -121,8 +134,9 @@ export function updatesPageOffer(input: {
   helper: UpdateHelperState;
   request: UpdateRequest | null;
   attempt: UpdateAttempt | null;
+  runningVersion: string;
 }): UpdatesPageOffer {
-  const { updateAvailable, helper, request, attempt } = input;
+  const { updateAvailable, helper, request, attempt, runningVersion } = input;
   const running =
     (attempt !== null && !isFinished(attempt)) ||
     (helper === 'present' && isRequestDue(request, attempt));
@@ -131,6 +145,62 @@ export function updatesPageOffer(input: {
     updateNow,
     commands: updateAvailable && !updateNow && !running,
     running,
-    lastAttempt: !running && isFinished(attempt) ? attempt : null,
+    lastAttempt:
+      !running && isFinished(attempt) && !isOvertaken(attempt, runningVersion) ? attempt : null,
   };
+}
+
+/** Automatic updates start only from 04:00 up to 06:00, Instance time. */
+const NIGHT_FROM_HOUR = 4;
+const NIGHT_UNTIL_HOUR = 6;
+
+/** Nobody counts as listening once the last Track played this long ago. */
+const QUIET_AFTER_MS = 15 * 60_000;
+
+/** The wall-clock hour of `now` in `timezone`; UTC for an unknown timezone, as the limit windows read it. */
+function hourIn(timezone: string, now: Date): number {
+  const read = (timeZone: string) =>
+    Number(
+      new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now),
+    );
+  try {
+    return read(timezone.trim() || 'UTC');
+  } catch {
+    return read('UTC');
+  }
+}
+
+/**
+ * Whether the worker should request an automatic update now: Install
+ * automatically is on, Update now is offered (`updatesPageOffer`: an update is
+ * available, the helper reports, none runs), it is night in the Instance
+ * timezone, nobody played a Track in the last 15 minutes, no generation is in
+ * flight, and no automatic request was made for this version or a newer one,
+ * whatever that request's result. So a failing version is tried once, never
+ * every night.
+ */
+export function isAutomaticUpdateDue(input: {
+  preference: UpdatePreference;
+  newestVersion: string | null;
+  updateNowOffered: boolean;
+  lastAutomaticVersion: string | null;
+  timezone: string;
+  now: Date;
+  lastTrackPlayedAt: Date | null;
+  generationInFlight: boolean;
+}): boolean {
+  const hour = hourIn(input.timezone, input.now);
+  const next = parseRelease(input.newestVersion);
+  const lastAutomatic = parseRelease(input.lastAutomaticVersion);
+  const played = input.lastTrackPlayedAt?.getTime();
+  return (
+    input.preference === 'automatic' &&
+    input.updateNowOffered &&
+    hour >= NIGHT_FROM_HOUR &&
+    hour < NIGHT_UNTIL_HOUR &&
+    (played === undefined || input.now.getTime() - played >= QUIET_AFTER_MS) &&
+    !input.generationInFlight &&
+    next !== null &&
+    (lastAutomatic === null || isNewerRelease(next, lastAutomatic))
+  );
 }

@@ -45,7 +45,7 @@ const UPDATE_KEY = 'update-now';
  */
 const UPDATE_POLL_MS = 5_000;
 
-/** What the page offers; Install automatically needs the update helper on the host. */
+/** The update preferences; Install automatically needs the update helper on the host. */
 const PREFERENCE_CHOICES: {
   value: UpdatePreference;
   label: string;
@@ -63,6 +63,12 @@ const PREFERENCE_CHOICES: {
     label: 'Notify me',
     hint: 'Once a day the instance asks GitHub for the newest release.',
     saved: 'Daily update checks turned on.',
+  },
+  {
+    value: 'automatic',
+    label: 'Install automatically',
+    hint: 'Between 04:00 and 06:00 instance time, when nobody is listening and no music is being made, the instance makes a backup and installs the newest release. Each release is tried once. A failed database update leaves the instance stopped until you look at the server.',
+    saved: 'Automatic updates turned on.',
   },
 ];
 
@@ -286,6 +292,13 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
   const preferenceHint = PREFERENCE_CHOICES.find(
     (choice) => choice.value === overview.preference,
   )?.hint;
+  // Offered only while a helper can carry it out; kept while on, so the page shows the setting.
+  const preferenceChoices = PREFERENCE_CHOICES.filter(
+    (choice) =>
+      choice.value !== 'automatic' ||
+      overview.helper === 'present' ||
+      overview.preference === 'automatic',
+  );
 
   return (
     <div className="mt-6 @container">
@@ -343,7 +356,7 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
           <SettingsCard>
             <div className="py-3">
               <div className={segmentedListClass} role="group" aria-label="Update checks">
-                {PREFERENCE_CHOICES.map((choice) => {
+                {preferenceChoices.map((choice) => {
                   const active = overview.preference === choice.value;
                   return (
                     <button

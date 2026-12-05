@@ -38,6 +38,7 @@ import { createProcessDeletionQueueTask } from './jobs/process-deletion-queue';
 import { createProcessProviderResultsTask } from './jobs/process-provider-results';
 import { createPruneEventTablesTask } from './jobs/prune-event-tables';
 import { createRecoverSessionCoversTask } from './jobs/recover-session-covers';
+import { createRequestAutomaticUpdateTask } from './jobs/request-automatic-update';
 import { createRetrySavedDownloadsTask } from './jobs/retry-saved-downloads';
 import { createSalvageTimedOutFinalsTask } from './jobs/salvage-timed-out-finals';
 import { createSweepActiveSessionsTask } from './jobs/sweep-active-sessions';
@@ -85,6 +86,7 @@ export const WORKER_TASK_IDENTIFIERS = [
   'recover-session-covers',
   'embed-track-metadata',
   'check-for-update',
+  'request-automatic-update',
 ] as const;
 
 /**
@@ -119,6 +121,9 @@ export const RECURRING_CRONTAB = [
   '# Ask GitHub for the newest release unless update checks are off (daily; a',
   '# machine asleep at that hour catches up when the worker starts)',
   '15 3 * * * check-for-update ?fill=1d',
+  '# With Install automatically on, request the update at night when nobody listens',
+  '# (every 5 minutes; a missed run is simply the next one, so no fill)',
+  '*/5 * * * * request-automatic-update',
 ].join('\n');
 
 /** Build the Graphile task list, binding each job factory to the live deps. */
@@ -198,6 +203,7 @@ export function buildTaskList(deps: WorkerRunnerDeps): TaskList {
       storage: deps.storage,
     }),
     'check-for-update': createCheckForUpdateTask({ db: deps.db }),
+    'request-automatic-update': createRequestAutomaticUpdateTask({ db: deps.db }),
   });
 }
 

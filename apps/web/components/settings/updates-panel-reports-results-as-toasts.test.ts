@@ -217,6 +217,48 @@ it('says whether the update helper reports, and that updates run with the comman
 });
 
 const reporting = { helper: 'present', helperSeenAt: '2026-12-05T08:00:00Z' } as const;
+
+it('offers Install automatically only while the update helper reports', () => {
+  const { unmount } = render(h(UpdatesPanel, { initial: overview() }));
+  expect(screen.queryByRole('button', { name: 'Install automatically' })).toBeNull();
+  unmount();
+
+  render(h(UpdatesPanel, { initial: overview(reporting) }));
+  expect(choice('Install automatically').getAttribute('aria-pressed')).toBe('false');
+});
+
+it('keeps Install automatically shown while it is on, and warns that a failed database update stops the instance', () => {
+  render(
+    h(UpdatesPanel, {
+      initial: overview({
+        preference: 'automatic',
+        helper: 'silent',
+        helperSeenAt: '2026-12-05T08:00:00Z',
+      }),
+    }),
+  );
+  expect(choice('Install automatically').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText(/between 04:00 and 06:00/i)).toBeTruthy();
+  expect(screen.getByText(/failed database update leaves the instance stopped/i)).toBeTruthy();
+});
+
+it('saves Install automatically and reports it as a toast', async () => {
+  const automatic = overview({ ...reporting, preference: 'automatic' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ ok: true, data: automatic })),
+  );
+  render(h(UpdatesPanel, { initial: overview(reporting) }));
+
+  fireEvent.click(choice('Install automatically'));
+
+  await waitFor(() =>
+    expect(shownToasts()).toEqual([
+      expect.objectContaining({ tone: 'success', message: 'Automatic updates turned on.' }),
+    ]),
+  );
+  expect(choice('Install automatically').getAttribute('aria-pressed')).toBe('true');
+});
 const offered = overview({
   ...newer,
   ...reporting,
