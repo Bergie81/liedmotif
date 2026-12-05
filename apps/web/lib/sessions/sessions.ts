@@ -460,8 +460,9 @@ async function plainSeededNaming(
   ownerUserId: string,
   snapshot: SessionStyleSnapshot,
   avoidTitles: string[],
+  skipProfile: boolean,
 ): Promise<SeededNaming> {
-  const listener = await getListenerContext(db, ownerUserId);
+  const listener = skipProfile ? null : await getListenerContext(db, ownerUserId);
   const named = await withCreativeNaming(null, snapshot, NO_COVER_DIRECTION, listener, {
     avoidTitles,
   });
@@ -469,10 +470,14 @@ async function plainSeededNaming(
 }
 
 /** What a More Like This adds to its seed: a context, a language pick, or
- *  both. Either one makes the seeded naming call required. */
+ *  both. Either one makes the seeded naming call required; running without
+ *  the profile does not. */
 export interface SeededRewrite {
   context: string | null;
   language: SessionLanguage | null;
+  /** Leave the owner's profile, own About and the seed's lyric notes out, as
+   *  a Home start without profile details does. */
+  skipProfile?: boolean;
 }
 
 /**
@@ -491,17 +496,20 @@ export interface SeededRewrite {
 async function rewrittenNaming(
   db: Database,
   ownerUserId: string,
-  { context, language }: SeededRewrite,
+  { context, language, skipProfile = false }: SeededRewrite,
   snapshot: SessionStyleSnapshot,
   avoidTitles: string[],
 ): Promise<SeededNaming> {
   const listener = context
-    ? await listenerContextForIntent(db, ownerUserId, {
-        mode: 'prompt',
-        prompt: context,
-        vocal: snapshot.vocalMode,
-      })
-    : await getListenerContext(db, ownerUserId);
+    ? await listenerContextForIntent(
+        db,
+        ownerUserId,
+        { mode: 'prompt', prompt: context, vocal: snapshot.vocalMode },
+        { skipProfile },
+      )
+    : skipProfile
+      ? null
+      : await getListenerContext(db, ownerUserId);
   const llm = await getLlmProvider();
   if (!llm) throw new ProviderConfigError('More Like This with a context needs a text AI.');
   const naming = await llm.createSessionMetadata({
@@ -534,7 +542,7 @@ async function rewrittenNaming(
     },
     coverConcept: naming.coverConcept,
     autoCoverStyle: naming.autoCoverStyle,
-    includesListener: context ? naming.includesListener === true : false,
+    includesListener: context && !skipProfile ? naming.includesListener === true : false,
   };
 }
 
@@ -563,14 +571,17 @@ export async function nameSeededSnapshot(
   rewrite: SeededRewrite = { context: null, language: null },
 ): Promise<NamedSnapshot & { includesListener: boolean }> {
   const rewrites = Boolean(rewrite.context || rewrite.language);
-  const parsed = sessionStyleSnapshotSchema.safeParse(seed);
+  // Without the profile the seed's lyric notes go too: they may name the owner
+  // or carry their About facts.
+  const source = rewrite.skipProfile ? { ...seed, lyricContext: '' } : seed;
+  const parsed = sessionStyleSnapshotSchema.safeParse(source);
   if (!parsed.success) {
     // A seed that does not parse keeps its stored naming, which would ignore a
     // context or a pick; with one, that is a failed naming like any other.
     if (rewrites) throw new ProviderError(CONTEXT_NAMING_FAILED, { failure: 'unreadable_seed' });
     return {
-      snapshot: seed,
-      title: deriveSessionTitle({ snapshot: seed }),
+      snapshot: source,
+      title: deriveSessionTitle({ snapshot: source }),
       coverConcept: null,
       autoCoverStyle: null,
       includesListener: false,
@@ -583,10 +594,10 @@ export async function nameSeededSnapshot(
   );
   const named = rewrites
     ? await rewrittenNaming(db, ownerUserId, rewrite, unnamed, avoidTitles)
-    : await plainSeededNaming(db, ownerUserId, unnamed, avoidTitles);
+    : await plainSeededNaming(db, ownerUserId, unnamed, avoidTitles, rewrite.skipProfile === true);
   return {
     snapshot: {
-      ...seed,
+      ...source,
       ...inherited,
       title: named.snapshot.title,
       trackTitles: named.snapshot.trackTitles,

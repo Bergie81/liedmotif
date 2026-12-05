@@ -329,13 +329,13 @@ Start a new session from music you love. Your current session keeps playing unti
 - **A playing playlist:** under **This Playlist**, which starts from the playlist's first 10 tracks.
 - **The Lounge:** on a playlist shared with you, which starts from its first 10 tracks.
 
-The new session sounds like the seed: same style, genres, mood, energy, tempo, vocals and guardrails. Your profile details apply again even if the seed ran without them. It runs for your [default session duration](#session-duration), not the seed session's length. Like any new session, it needs budget left. On a playlist shared with you, it runs on your own budget.
+The new session sounds like the seed: same style, genres, mood, energy, tempo, vocals and guardrails. Your profile details apply again even if the seed ran without them, unless you turn on **Run Without My Profile Details** in the sheet. The switch is off each time the sheet opens, and it's there with or without a text AI. Turned on, your profile, your **About you**, your photos and the seed's lyric notes stay out of the new session, while people you name in **What is it for?** are still used. See [Run Without My Profile Details](#run-without-my-profile-details). It runs for your [default session duration](#session-duration), not the seed session's length. Like any new session, it needs budget left. On a playlist shared with you, it runs on your own budget.
 
 **What is it for?** is an optional field in the sheet. Write a few words on what the new session is about or for, in any language: "for cooking", "about autumn in Berlin". Leave it empty, and More Like This works as described above. With words in it:
 
 - **The music stays the seed's.** Your words never change how it sounds, apart from the language a sung seed is sung in (see **Language** below). For that, use [Change Vibe](#change-the-vibe) once the new session plays, or start a new session.
 - **Everything written around the music follows your words:** the session name, the track titles, the cover and, in a sung session, the lyrics. The lyrics keep the people of the seed's lyrics unless your words name others.
-- **It counts as a request, like one on Home.** Your profile and **About you** shape the lyrics. People you name with their saved name bring their About text and their photos. When your words put you in the scene, such as "me cooking with Anna", you're on the cover too. See [You in your own songs](#you-in-your-own-songs).
+- **It counts as a request, like one on Home.** Your profile and **About you** shape the lyrics, unless you turned on **Run Without My Profile Details**. People you name with their saved name bring their About text and their photos. When your words put you in the scene, such as "me cooking with Anna", you're on the cover too. See [You in your own songs](#you-in-your-own-songs).
 - **Track Data** shows your words as the prompt of every track in the new session.
 - **It needs a text AI.** Without one, the sheet has no field and no **Language**. If the text AI fails, nothing starts and nothing is bought, your session keeps playing, and your words stay in the field so you can try again.
 
@@ -539,7 +539,7 @@ Until your own card has a photo, the setting is locked and shows **Never**, but 
 
 ### Run Without My Profile Details
 
-Turn on **Run Without My Profile Details** on **Home** to keep your own details out of one session's lyrics and cover: your profile, your **About you** and your photos. That holds even if you type your own name or say "me". People you name in the request are still used, so "a birthday song for Clara" is then about Clara alone. It's off again on your next visit. A later Change Vibe respects it, and More Like This starts with personalization back on.
+Turn on **Run Without My Profile Details** on **Home** or in the **More Like This** sheet to keep your own details out of one session's lyrics and cover: your profile, your **About you** and your photos. That holds even if you type your own name or say "me". People you name in the request are still used, so "a birthday song for Clara" is then about Clara alone. It's off again on your next visit and each time the More Like This sheet opens. A later Change Vibe respects it. More Like This never takes it over from the seed's session: it uses your profile unless you turn the switch on in its sheet.
 
 ### Profile and Artist Name
 

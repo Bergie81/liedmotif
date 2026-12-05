@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     'Invalid More Like This request.',
   );
   if (parsed instanceof NextResponse) return parsed;
-  const { seedTrackIds, targetDurationMinutes } = parsed;
+  const { seedTrackIds, targetDurationMinutes, skipProfile } = parsed;
   const context = parsed.context || null;
   const language = parsed.language ?? null;
 
@@ -125,13 +125,14 @@ export async function POST(request: Request) {
   // Naming: the seed snapshot arrives with the SOURCE session's creative naming,
   // which must not be cloned — `nameSeededSnapshot` names the new session fresh
   // (one LLM call when configured, the source's names passed as taken; the
-  // owner's listener profile is applied inside), deterministic composition when
+  // owner's listener profile is applied inside unless the request runs without
+  // it), deterministic composition when
   // not. The stored snapshot keeps every music field but the language — only
   // the naming, the lyric notes and, with a context, the activity are replaced.
   // Without a context or pick the call is cosmetic and never fails; with one it
   // is required, and its failure is a retryable error before any row or spend.
   const [named, coverArtSettings, coverImageId, resolvedDurationMinutes] = await Promise.all([
-    nameSeededSnapshot(db, ownerUserId, snapshot, { context, language }).catch(
+    nameSeededSnapshot(db, ownerUserId, snapshot, { context, language, skipProfile }).catch(
       expectedNamingFailure,
     ),
     getCoverArtSettings(db, ownerUserId),
@@ -155,6 +156,7 @@ export async function POST(request: Request) {
     autoCoverStyle,
     includesListener,
     ...(context ? { userPrompt: context } : {}),
+    ...(skipProfile ? { skipProfile } : {}),
     targetDurationMinutes: resolvedDurationMinutes,
     coverImageId,
     useStandardCover: coverArtSettings.useStandardCoverArt,

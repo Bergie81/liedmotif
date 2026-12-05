@@ -2,7 +2,8 @@
 
 // The one More Like This sheet every surface opens: it names its seed, offers a
 // context field and a language picker only when a text LLM can read them,
-// sends no context for a blank field and no language on Auto Detect, and keeps
+// sends no context for a blank field and no language on Auto Detect, offers the
+// Home "Run without my profile details" switch, off on every open, and keeps
 // the typed words when the start is refused.
 
 import { createElement as h } from 'react';
@@ -190,4 +191,39 @@ it('opens on Auto Detect again after a pick', async () => {
   setOpen(false);
   setOpen(true);
   expect(languagePicker().textContent).toContain('Auto Detect');
+});
+
+function skipProfileSwitch() {
+  return screen.getByRole('switch', { name: 'Run without my profile details' });
+}
+
+it('sends no profile choice while the profile switch is off', async () => {
+  const { onStart } = renderSheet();
+  expect(skipProfileSwitch().getAttribute('aria-checked')).toBe('false');
+  typeContext('for cooking');
+  await start();
+  expect(onStart).toHaveBeenCalledWith({ context: 'for cooking' });
+});
+
+it('sends skipProfile when the profile switch is on', async () => {
+  const { onStart } = renderSheet();
+  fireEvent.click(skipProfileSwitch());
+  typeContext('for cooking');
+  await start();
+  expect(onStart).toHaveBeenCalledWith({ context: 'for cooking', skipProfile: true });
+});
+
+it('offers the profile switch without a text LLM and sends it', async () => {
+  const { onStart } = renderSheet({ llmConfigured: false });
+  fireEvent.click(skipProfileSwitch());
+  await start();
+  expect(onStart).toHaveBeenCalledWith({ skipProfile: true });
+});
+
+it('opens with the profile switch off again after it was on', () => {
+  const { setOpen } = renderSheet();
+  fireEvent.click(skipProfileSwitch());
+  setOpen(false);
+  setOpen(true);
+  expect(skipProfileSwitch().getAttribute('aria-checked')).toBe('false');
 });

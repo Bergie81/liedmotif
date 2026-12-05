@@ -597,6 +597,9 @@ export const moreLikeThisRequestSchema = z.strictObject({
    *  a vocal seed, its sung language. Absent is Auto Detect: a context's own
    *  language, else the seed's. */
   language: z.enum(SESSION_LANGUAGES).optional(),
+  /** Start the new Session without the owner's listener profile, as on the
+   *  start-Session request. Omitted = false; never inherited from the seed. */
+  skipProfile: z.boolean().optional(),
 });
 export type MoreLikeThisRequest = z.infer<typeof moreLikeThisRequestSchema>;
 

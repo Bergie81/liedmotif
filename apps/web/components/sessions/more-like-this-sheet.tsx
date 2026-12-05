@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { MAX_USER_PROMPT_LENGTH, type MoreLikeThisRequest } from '@liedmotif/shared';
 import { useAppChrome } from '@/components/app-chrome-context';
+import { SkipProfileToggle } from '@/components/create/session-start-controls';
 import { SessionLanguageSelect } from '@/components/session-language-select';
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '@/components/ui/form-styles';
 import {
@@ -25,21 +26,26 @@ export type MoreLikeThisSeed =
   | { kind: 'playlist'; name: string; trackCount: number };
 
 /** What the sheet adds to the More Like This request. */
-export type MoreLikeThisAsk = Pick<MoreLikeThisRequest, 'context' | 'language'>;
+export type MoreLikeThisAsk = Pick<MoreLikeThisRequest, 'context' | 'language' | 'skipProfile'>;
 
-/** The request's additions: a blank field sends no context and Auto Detect no
- *  language, so with both More Like This runs exactly as it does without the
- *  sheet. Without a text LLM nothing is sent, as nothing could read it. */
+/** The request's additions: a blank field sends no context, Auto Detect no
+ *  language and the profile switch left off no profile choice, so with all
+ *  three More Like This runs exactly as it does without the sheet. Without a
+ *  text LLM no words or pick are sent, as nothing could read them; the profile
+ *  switch still is, as it also keeps the owner's photos off the cover. */
 function askFrom(
   llmConfigured: boolean,
   text: string,
   language: SessionLanguageChoice,
+  skipProfile: boolean,
 ): MoreLikeThisAsk {
-  if (!llmConfigured) return {};
+  const profile = skipProfile ? { skipProfile: true } : {};
+  if (!llmConfigured) return profile;
   const context = text.trim().slice(0, MAX_USER_PROMPT_LENGTH).trim();
   return {
     ...(context ? { context } : {}),
     ...(language !== 'auto' ? { language } : {}),
+    ...profile,
   };
 }
 
@@ -85,12 +91,13 @@ function MoreLikeThisForm({
   const { llmConfigured } = useAppChrome();
   const [text, setText] = useState('');
   const [language, setLanguage] = useState<SessionLanguageChoice>('auto');
+  const [skipProfile, setSkipProfile] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function start() {
     if (busy) return;
     setBusy(true);
-    const started = await onStart(askFrom(llmConfigured, text, language));
+    const started = await onStart(askFrom(llmConfigured, text, language, skipProfile));
     setBusy(false);
     if (started) onStarted();
   }
@@ -145,6 +152,11 @@ function MoreLikeThisForm({
             </p>
           </>
         ) : null}
+        <SkipProfileToggle
+          checked={skipProfile}
+          onCheckedChange={setSkipProfile}
+          className="mt-4"
+        />
         <button
           type="button"
           disabled={busy}

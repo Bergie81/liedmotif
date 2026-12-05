@@ -232,9 +232,10 @@ async function createdSession(response: Response) {
     cover_concept: string | null;
     auto_cover_style: string | null;
     includes_listener: boolean;
+    skip_profile: boolean;
     snapshot: Record<string, unknown>;
   }>(
-    `select title, user_prompt, cover_concept, auto_cover_style, includes_listener,
+    `select title, user_prompt, cover_concept, auto_cover_style, includes_listener, skip_profile,
             session_style_snapshot as snapshot
        from activity_sessions where id = $1`,
     [parsed.data.session.id],
@@ -577,6 +578,72 @@ describe.skipIf(skip)('POST /api/sessions/more-like-this — without a context',
     expect(stored.title.length).toBeGreaterThan(0);
     expect(stored.title).not.toBe('Night Drive');
     expect(stored.snapshot.lyricContext).toBe(SEED_NOTES);
+  });
+});
+
+describe.skipIf(skip)('POST /api/sessions/more-like-this — without my profile details', () => {
+  it('hands the call no listener and stores the Session as run without the profile', async () => {
+    await seedPeople(holder.viewerUserId!);
+    const { trackId } = await seedOwnTrack();
+
+    const stored = await createdSession(await post({ seedTrackIds: [trackId], skipProfile: true }));
+
+    expect((holder.namingCalls[0] as NamingInput).listener ?? null).toBeNull();
+    expect(stored.skip_profile).toBe(true);
+  });
+
+  it('leaves the seed’s lyric notes out of the call and the stored Session', async () => {
+    const { trackId } = await seedOwnTrack();
+    holder.naming = () => ({ ...COOKING, lyricContext: 'theme: night drive' });
+
+    const stored = await createdSession(await post({ seedTrackIds: [trackId], skipProfile: true }));
+
+    expect((holder.namingCalls[0] as NamingInput).snapshot.lyricContext).toBe('');
+    expect(JSON.stringify(stored.snapshot)).not.toContain('Mira');
+  });
+
+  it('leaves the lyric notes out of a seed whose style cannot be read', async () => {
+    const { trackId } = await seedOwnTrack({ ...VOCAL_SEED, stylePrompt: '' });
+
+    const stored = await createdSession(await post({ seedTrackIds: [trackId], skipProfile: true }));
+
+    expect(stored.snapshot.lyricContext).toBe('');
+  });
+
+  it('with a context hands the call only the People it names, never the owner', async () => {
+    await seedPeople(holder.viewerUserId!);
+    const { trackId } = await seedOwnTrack();
+
+    await createdSession(
+      await post({ seedTrackIds: [trackId], context: 'for Anna’s birthday', skipProfile: true }),
+    );
+
+    const input = holder.namingCalls[0] as NamingInput;
+    expect(input.listener?.people).toEqual([{ name: 'Anna', about: 'bakes sourdough' }]);
+    const sent = JSON.stringify(input);
+    expect(sent).not.toContain('Test Admin');
+    expect(sent).not.toContain('grew up by the sea');
+    expect(sent).not.toContain('Mira');
+  });
+
+  it('never stores the listener as in the scene, whatever the call answers', async () => {
+    const { trackId } = await seedOwnTrack();
+    holder.naming = () => ({ ...COOKING, includesListener: true });
+
+    const stored = await createdSession(
+      await post({ seedTrackIds: [trackId], context: 'me cooking with Anna', skipProfile: true }),
+    );
+
+    expect(stored.includes_listener).toBe(false);
+  });
+
+  it('starts without a text AI, keeping the choice on the Session', async () => {
+    const { trackId } = await seedOwnTrack();
+    holder.llmConfigured = false;
+
+    const stored = await createdSession(await post({ seedTrackIds: [trackId], skipProfile: true }));
+
+    expect(stored.skip_profile).toBe(true);
   });
 });
 
