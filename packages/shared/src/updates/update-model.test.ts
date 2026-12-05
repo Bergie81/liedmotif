@@ -254,11 +254,24 @@ describe('updatesPageOffer', () => {
     }
   });
 
-  it('keeps a failed attempt that never learned its target, and a success at any version', () => {
+  it('hides a failed attempt without a target once the running version moved past its start', () => {
     const unknownTarget: UpdateAttempt = { ...finished, result: 'update-failed', toVersion: null };
+    const runningOn = (runningVersion: string) =>
+      updatesPageOffer({ ...quiet, runningVersion, attempt: unknownTarget }).lastAttempt;
+    expect(runningOn('0.1.1')).toEqual(unknownTarget);
+    expect(runningOn('0.2.0')).toBeNull();
+  });
+
+  it('keeps a failed attempt that knows neither version, and a success at any version', () => {
+    const unknown: UpdateAttempt = {
+      ...finished,
+      result: 'update-failed',
+      fromVersion: null,
+      toVersion: null,
+    };
     expect(
-      updatesPageOffer({ ...quiet, runningVersion: '9.9.9', attempt: unknownTarget }).lastAttempt,
-    ).toEqual(unknownTarget);
+      updatesPageOffer({ ...quiet, runningVersion: '9.9.9', attempt: unknown }).lastAttempt,
+    ).toEqual(unknown);
     expect(
       updatesPageOffer({ ...quiet, runningVersion: '0.2.0', attempt: finished }).lastAttempt,
     ).toEqual(finished);

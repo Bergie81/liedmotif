@@ -162,6 +162,26 @@ describeIfDb('request-automatic-update', () => {
     expect(await getUpdateRequest(ctx.db)).toEqual(first);
   });
 
+  it('never requests a release the helper already tried after an earlier request', async () => {
+    await run();
+    const first = await getUpdateRequest(ctx.db);
+    // 0.2.1 came out before the helper ran, so it tried 0.2.1, not 0.2.0, and failed.
+    await store('updateAttempt', {
+      startedAt: '2026-12-05T03:31:00.000Z',
+      finishedAt: '2026-12-05T03:33:00.000Z',
+      result: 'backup-failed',
+      fromVersion: RUNNING,
+      toVersion: '0.2.1',
+    });
+    const nextNight = new Date(NIGHT.getTime() + 24 * 60 * 60_000);
+    await recordUpdateCheck(ctx.db, { ok: true, version: '0.2.1' }, nextNight);
+    await helperReportsAt(nextNight);
+
+    await run(nextNight);
+
+    expect(await getUpdateRequest(ctx.db)).toEqual(first);
+  });
+
   it('requests a newer release after an earlier one was tried', async () => {
     await run();
     await store('updateAttempt', {

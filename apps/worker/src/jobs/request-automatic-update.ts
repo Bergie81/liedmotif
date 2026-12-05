@@ -57,11 +57,19 @@ export function createRequestAutomaticUpdateTask(deps: {
       attempt,
       runningVersion,
     });
+    // The helper installs the release it finds newest when it runs, which can
+    // be newer than the one requested, so the release an attempt aimed for
+    // counts as tried too.
+    const triedVersion =
+      attempt?.toVersion &&
+      (lastAutomaticVersion === null || isUpdateAvailable(attempt.toVersion, lastAutomaticVersion))
+        ? attempt.toVersion
+        : lastAutomaticVersion;
     const due = isAutomaticUpdateDue({
       preference,
       newestVersion: check.newestVersion,
       updateNowOffered: offer.updateNow,
-      lastAutomaticVersion,
+      lastAutomaticVersion: triedVersion,
       timezone: limits.resetTimezone,
       now,
       ...activity,

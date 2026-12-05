@@ -79,16 +79,19 @@ run_sql() {
     'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
 }
 
+# Reports that the helper is alive (`updateHelperSeenAt`).
+REPORT_ALIVE_SQL="insert into app_settings (key, value)
+values (
+  'updateHelperSeenAt',
+  to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))
+)
+on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at;"
+
 # Reports that the helper is alive, then prints two lines: `t` when an update
 # is due, and `t` when the last attempt never finished.
 report_alive_and_read_state() {
-  run_sql <<'SQL'
-insert into app_settings (key, value)
-values (
-  'updateHelperSeenAt',
-  to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
-)
-on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at;
+  run_sql <<SQL
+$REPORT_ALIVE_SQL
 
 select coalesce(
   (select (value ->> 'requestedAt')::timestamptz from app_settings where key = 'updateRequest')
@@ -135,10 +138,15 @@ select value ->> 'startedAt' from app_settings where key = 'updateAttempt';
 SQL
 }
 
-# Records the attempt's result `$1`, with the newest release `$2` it found.
+# Records the attempt's result `$1`, with the newest release `$2` it found,
+# and reports alive: no tick reports while an update runs, so after one longer
+# than the app waits for a report the helper would look silent until its next
+# tick.
 record_result() {
   log "result: $1"
   run_sql -v result="$1" -v to="$2" <<SQL
+$REPORT_ALIVE_SQL
+
 update app_settings
 set value = value || jsonb_build_object(
     'finishedAt', $NOW_SQL, 'result', :'result', 'toVersion', nullif(:'to', '')

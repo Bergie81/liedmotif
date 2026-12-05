@@ -52,7 +52,7 @@ Afterwards the page shows how the last update ended, with its time, whether you 
 - **Did not go through**: the old version still runs. Look on the server, as [Troubleshooting](/docs/troubleshooting#update-now-did-not-go-through) explains.
 - **Found nothing newer to install**: your instance already ran the newest release.
 
-A failed update stops showing once your instance runs the version it tried, or a newer one, for example after you updated with the installer command.
+A failed update stops showing once your instance runs a newer version than it did then, for example after you updated with the installer command.
 
 The helper only ever installs the newest finished release, and only when it's newer than yours. Nothing in the app can pick a version, a flag or a command.
 
@@ -72,7 +72,7 @@ An automatic update starts only when all of this is true:
 - it's between 04:00 and 06:00 in the **Instance timezone**, set in **Settings › Cost Limits**. The hours are fixed;
 - nobody played a track in the last 15 minutes, and no music is being made. Otherwise it waits and tries again a few minutes later, until 06:00. A night that stays busy just moves it to the next one.
 
-Each release is tried only once automatically, whatever the result. A release that fails can't stop your instance night after night. **Update Now** still works for it, and the next release is tried as usual. The notice on **Home** and the dot show as before, so you still see what's coming.
+Each release is tried only once automatically, whatever the result, and not at all once **Update Now** tried it. A release that fails can't stop your instance night after night. **Update Now** still works for it, and the next release is tried as usual. The notice on **Home** and the dot show as before, so you still see what's coming.
 
 It's off by default, for these reasons:
 

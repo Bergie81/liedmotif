@@ -107,7 +107,8 @@ export const updateRequestSchema = z.object({ requestedAt: settingTime });
  * - `running`: the helper's attempt has not ended, or a request waits for a
  *   helper that reports. Update now is refused meanwhile.
  * - `lastAttempt`: the last attempt that ended; null while one runs, and for a
- *   failed one once the running version is at or past the version it aimed for.
+ *   failed one once the running version is past the version it started from, or
+ *   at or past the version it aimed for.
  */
 export interface UpdatesPageOffer {
   updateNow: boolean;

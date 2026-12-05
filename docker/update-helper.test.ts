@@ -440,8 +440,13 @@ describe.skipIf(!TEST_DATABASE_URL)('update helper: one tick', () => {
 
       await tick(box);
 
-      expect((await getUpdateAttempt(ctx.db))?.result).toBe('updated');
+      const attempt = await getUpdateAttempt(ctx.db);
+      expect(attempt?.result).toBe('updated');
       expect(installerCalls(await box.calls())).toHaveLength(1);
+      // The wait takes seconds, so only a report made with the result is later than the start.
+      expect(Date.parse((await getUpdateHelperSeenAt(ctx.db))!)).toBeGreaterThan(
+        Date.parse(attempt!.startedAt),
+      );
     });
 
     it.each([

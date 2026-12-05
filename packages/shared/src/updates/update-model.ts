@@ -113,15 +113,22 @@ function isRequestDue(request: UpdateRequest | null, attempt: UpdateAttempt | nu
 }
 
 /**
- * A failed attempt still describes the Instance only while it runs below the
- * version that attempt aimed for. Once an update by hand reached it, saying the
- * old version still runs would be untrue.
+ * A failed attempt still describes the Instance only while it runs the version
+ * that attempt started from and below the version it aimed for. Once the
+ * Instance moved past either, saying the old version still runs would be
+ * untrue. An attempt can end without a target: the lookup failed, or the
+ * helper was stopped before it recorded one.
  */
 function isOvertaken(attempt: FinishedUpdateAttempt, runningVersion: string): boolean {
   if (attempt.result !== 'update-failed' && attempt.result !== 'backup-failed') return false;
-  const target = parseRelease(attempt.toVersion);
   const running = parseRelease(runningVersion);
-  return target !== null && running !== null && !isNewerRelease(target, running);
+  if (running === null) return false;
+  const from = parseRelease(attempt.fromVersion);
+  const target = parseRelease(attempt.toVersion);
+  return (
+    (from !== null && isNewerRelease(running, from)) ||
+    (target !== null && !isNewerRelease(target, running))
+  );
 }
 
 /**
