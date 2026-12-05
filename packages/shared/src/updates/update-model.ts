@@ -1,5 +1,5 @@
-// The update model: pure answers about the stored update check, shared by the
-// web app and the worker so both read "is an update available?" the same way.
+// The update model: pure answers about the stored update check, so every reader
+// answers "is an update available?" the same way.
 
 import type { UpdateCheck } from '../contracts/updates';
 

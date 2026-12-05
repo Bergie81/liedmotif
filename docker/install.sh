@@ -152,18 +152,21 @@ parse_args() {
   fi
 }
 
+# An unattended run never lets sudo ask for a password: a root step fails instead.
+require_sudo_without_password() {
+  [ "$UNATTENDED" = false ] || [ "$(id -u)" -eq 0 ] || ! command -v sudo >/dev/null 2>&1 ||
+    sudo -n true 2>/dev/null ||
+    fail "this step needs root, and an unattended run cannot type a sudo password." \
+      "run it as root, or allow this user sudo without a password."
+}
+
 # Root runs everything directly; anyone else goes through sudo for root steps.
-# An unattended run never lets sudo ask for a password.
 as_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
-  elif [ "$UNATTENDED" = true ] && command -v sudo >/dev/null 2>&1; then
-    sudo -n true 2>/dev/null ||
-      fail "this step needs root, and an unattended run cannot type a sudo password." \
-        "run it as root, or allow this user sudo without a password."
-    sudo -n "$@"
   elif command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
+    require_sudo_without_password
+    if [ "$UNATTENDED" = true ]; then sudo -n "$@"; else sudo "$@"; fi
   else
     fail "this step needs root, and sudo is not installed." "run the same command again as root."
   fi
@@ -330,10 +333,11 @@ ensure_docker() {
       fail "Docker is installed but 'docker compose' still does not work." \
         "install Docker's Compose plugin (https://docs.docker.com/compose/install/linux/), then run the same command again."
   fi
-  # A user outside the `docker` group reaches the daemon through sudo.
+  # A user outside the `docker` group reaches the daemon through sudo. The sudo
+  # check runs outside the probe's redirect, so its error is not swallowed.
   if docker info >/dev/null 2>&1; then
     DOCKER=(env)
-  elif as_root docker info >/dev/null 2>&1; then
+  elif require_sudo_without_password && as_root docker info >/dev/null 2>&1; then
     DOCKER=(as_root env)
     DOCKER_SHOWN='sudo docker'
   else

@@ -72,6 +72,19 @@ describe('installer: unattended mode (--unattended)', () => {
     expect(await box.composeCalls(installCalls)).toEqual([]);
     expect(await box.envFile()).toBe(before);
   });
+
+  it('names the sudo password as the reason when Docker is reachable only through sudo', async () => {
+    const box = await machine({ sudoNeedsPassword: true, dockerGroup: false });
+    await box.run('--version', '1.4.0');
+    const installCalls = (await box.calls()).length;
+
+    const { code, output } = await box.run('--unattended', '--version', '1.5.0');
+
+    expect(code).not.toBe(0);
+    expect(output).toMatch(/Error during "Checking Docker"/);
+    expect(output).toMatch(/sudo password/);
+    expect(await box.composeCalls(installCalls)).toEqual([]);
+  });
 });
 
 describe('installer: a run by hand (no --unattended)', () => {
@@ -89,7 +102,7 @@ describe('installer: a run by hand (no --unattended)', () => {
     expect((await box.env()).LIEDMOTIF_VERSION).toBe('1.5.0');
   });
 
-  it('asks sudo as before, never with -n', async () => {
+  it('uses plain sudo, never -n', async () => {
     const box = await machine({ sudoNeedsPassword: true });
 
     const { code, output } = await box.run();

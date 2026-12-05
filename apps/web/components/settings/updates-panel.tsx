@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
-import type { UpdatesOverview } from '@liedmotif/shared';
+import { LIEDMOTIF_REPOSITORY, type UpdatesOverview } from '@liedmotif/shared';
 import { DefinitionRows } from '@/components/settings/definition-rows';
 import { DocsLink } from '@/components/ui/docs-link';
 import { largeSecondaryButtonClass } from '@/components/ui/form-styles';
@@ -26,8 +26,7 @@ import {
 
 const CHECK_KEY = 'update-check';
 
-const INSTALLER_COMMAND =
-  'curl -fsSL https://github.com/bergie81/liedmotif/releases/latest/download/install.sh | bash';
+const INSTALLER_COMMAND = `curl -fsSL https://github.com/${LIEDMOTIF_REPOSITORY}/releases/latest/download/install.sh | bash`;
 const SOURCE_COMMANDS = ['docker compose down', 'git pull', 'docker compose up -d --build'].join(
   '\n',
 );
@@ -117,10 +116,7 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
             </div>
             <p
               suppressHydrationWarning
-              className={cn(
-                'mb-2 text-[12.5px]',
-                summary.status.label === 'Could not check' ? 'text-warn' : 'text-dim',
-              )}
+              className={cn('mb-2 text-[12.5px]', overview.checkFailed ? 'text-warn' : 'text-dim')}
             >
               {summary.detail}
             </p>
