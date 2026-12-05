@@ -77,9 +77,13 @@ export function lastCheckFailed(check: UpdateCheck): boolean {
  */
 const HELPER_SILENT_AFTER_MS = 5 * 60_000;
 
-/** The Update helper's state from its last report; `missing` before the first. */
+/**
+ * The Update helper's state from its last report; `missing` before the first.
+ * A report far ahead of this clock (the clock was set back) proves nothing
+ * about the helper now, so it counts as silent rather than present.
+ */
 export function updateHelperState(seenAt: string | null, now: Date): UpdateHelperState {
   const seen = seenAt === null ? Number.NaN : Date.parse(seenAt);
   if (Number.isNaN(seen)) return 'missing';
-  return now.getTime() - seen <= HELPER_SILENT_AFTER_MS ? 'present' : 'silent';
+  return Math.abs(now.getTime() - seen) <= HELPER_SILENT_AFTER_MS ? 'present' : 'silent';
 }

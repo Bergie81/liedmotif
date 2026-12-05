@@ -144,4 +144,8 @@ describe('updateHelperState', () => {
   it('counts a report a little ahead of this clock as present', () => {
     expect(updateHelperState('2026-12-05T10:00:05Z', now)).toBe('present');
   });
+
+  it('never counts a report far ahead of this clock as present: the clock was set back', () => {
+    expect(updateHelperState('2026-12-05T11:00:00Z', now)).toBe('silent');
+  });
 });

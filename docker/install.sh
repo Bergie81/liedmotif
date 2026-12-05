@@ -837,35 +837,38 @@ install_update_helper() {
     return 0
   fi
   step "Setting up the update helper"
-  {
-    printf '%s\n' \
-      '# Written by the Liedmotif installer (docker/install.sh): the update helper,' \
-      '# run once a minute by its timer.' \
-      '[Unit]' \
-      'Description=Liedmotif update helper' \
-      'After=docker.service' \
-      '' \
-      '[Service]' \
-      'Type=oneshot' \
-      'TimeoutStartSec=infinity'
-    printf 'ExecStart=/bin/bash "%s"\n' "$DIR/docker/update-helper.sh"
-  } | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.service"
-  printf '%s\n' \
-    '# Written by the Liedmotif installer (docker/install.sh).' \
-    '[Unit]' \
-    'Description=Run the Liedmotif update helper once a minute' \
-    '' \
-    '[Timer]' \
-    'OnCalendar=minutely' \
-    '' \
-    '[Install]' \
-    'WantedBy=timers.target' | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.timer"
-  {
-    as_root systemctl daemon-reload &&
-      as_root systemctl enable "$UPDATE_HELPER_UNIT.timer" &&
-      as_root systemctl restart "$UPDATE_HELPER_UNIT.timer"
-  } </dev/null ||
-    warn "could not turn on the update helper (systemd's message is above), so updates run with the installer command." \
+  # A subshell, so a root step that cannot run (`fail` exits) only ends it.
+  (
+    {
+      printf '%s\n' \
+        '# Written by the Liedmotif installer (docker/install.sh): the update helper,' \
+        '# run once a minute by its timer.' \
+        '[Unit]' \
+        'Description=Liedmotif update helper' \
+        'After=docker.service' \
+        '' \
+        '[Service]' \
+        'Type=oneshot' \
+        'TimeoutStartSec=infinity'
+      printf 'ExecStart=/bin/bash "%s"\n' "$DIR/docker/update-helper.sh"
+    } | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.service" &&
+      printf '%s\n' \
+        '# Written by the Liedmotif installer (docker/install.sh).' \
+        '[Unit]' \
+        'Description=Run the Liedmotif update helper once a minute' \
+        '' \
+        '[Timer]' \
+        'OnCalendar=minutely' \
+        '' \
+        '[Install]' \
+        'WantedBy=timers.target' | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.timer" &&
+      {
+        as_root systemctl daemon-reload &&
+          as_root systemctl enable "$UPDATE_HELPER_UNIT.timer" &&
+          as_root systemctl restart "$UPDATE_HELPER_UNIT.timer"
+      } </dev/null
+  ) ||
+    warn "could not turn on the update helper (the message is above), so updates run with the installer command." \
       "Look at 'sudo systemctl status $UPDATE_HELPER_UNIT.timer'; the next installer run tries again."
 }
 

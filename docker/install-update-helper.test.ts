@@ -130,4 +130,16 @@ describe('installer: the update helper', () => {
     expect(output).toMatch(/Warning: could not turn on the update helper/);
     expect(output).toContain('Liedmotif 9.9.9 is running at https://music.example.com');
   });
+
+  it('only warns when the units cannot be written: an unattended run with no root for them', async () => {
+    const box = await machine({ sudoNeedsPassword: true });
+
+    const { code, output } = await box.run('--unattended', '--domain', 'music.example.com');
+
+    expect(code, output).toBe(0);
+    expect(output).toMatch(/Warning: could not turn on the update helper/);
+    await expect(stat(unitPath(box, SERVICE))).rejects.toThrow();
+    expect(await helperSystemctl(box)).toEqual([]);
+    expect(output).toContain('Liedmotif 9.9.9 is running at https://music.example.com');
+  });
 });
