@@ -1,7 +1,7 @@
 ---
 title: FAQ and License
 description: Straight answers on costs, providers, rights, downloads, offline use, moving your install and the license.
-checkedOn: 2026-11-22
+checkedOn: 2026-12-05
 faq: true
 ---
 
@@ -53,7 +53,7 @@ Only your own finished tracks are included. A track still in progress, a track y
 
 ### Do I Have to Type My Own Name to Be in My Songs?
 
-No. With a text LLM, your **About you** shapes the lyrics of every vocal session, and a request that puts you in the scene names you in the lyrics and puts you on the cover. It goes by what you mean: "With Jonas and Clara on the way back to Berlin" includes you, and so does "Auf dem Weg mit Jonas und Clara nach Berlin". Other people need their saved name. [You in your own songs](/docs/features#you-in-your-own-songs) has examples, and **Run Without My Profile Details** on **Home** leaves you out of one session.
+No. With a text LLM, your **About you** shapes the lyrics of every vocal session, and a request that puts you in the scene puts you in the lyrics as "I" and on the cover. It goes by what you mean: "With Jonas and Clara on the way back to Berlin" includes you, and so does "Auf dem Weg mit Jonas und Clara nach Berlin". Other people need their saved name. [You in your own songs](/docs/features#you-in-your-own-songs) has examples, and **Run Without My Profile Details** on **Home** leaves you out of one session.
 
 ### Does It Work Offline?
 

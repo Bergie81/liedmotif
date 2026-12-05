@@ -507,7 +507,7 @@ Names and notes stay private on your instance unless a request needs them. Your 
 Liedmotif is the soundtrack of your life, so you're part of your music without typing your name. This needs a text LLM.
 
 - **Your details are in the lyrics of every vocal session.** **About you** shapes them, also when the song is about someone else: a birthday song for Clara is you singing to Clara.
-- **You're in the scene when your request says so.** Then the lyrics name you next to the others, and you're on the cover with them. The text LLM goes by what you mean, not by particular words, in the language you write in. You don't need "me" or "I".
+- **You're in the scene when your request says so.** Then the lyrics sing you as "I" next to the others, and you're on the cover with them. Your name never goes into the lyrics: songs about you are sung in the first person. The text LLM goes by what you mean, not by particular words, in the language you write in. You don't need "me" or "I".
 
 These examples have **Vocals** picked:
 

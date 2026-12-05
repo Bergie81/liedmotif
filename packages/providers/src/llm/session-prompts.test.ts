@@ -159,9 +159,11 @@ describe('expansionPrompt skip-profile sessions', () => {
 describe('expansionPrompt lyric-selection guidance', () => {
   const LISTENER = { name: 'John', city: 'Riverton' };
 
-  it('allows the name in a verse line in some tracks, never hook/chorus/opening', () => {
+  it('keeps the name out of the lyrics and allows the city in a verse line in some tracks, never hook/chorus/opening', () => {
     const prompt = expansionPrompt('a song about weekend rides', LISTENER);
-    expect(prompt).toContain('in a verse line in SOME tracks');
+    expect(prompt).toContain('their name never appears in the lyrics');
+    expect(prompt).not.toContain("The listener's name or city may appear");
+    expect(prompt).toContain("The listener's city may appear in a verse line in SOME tracks");
     expect(prompt).toContain('never the hook, chorus refrain, or opening, and not in every track');
     expect(prompt).not.toContain('no name at all');
     expect(prompt).not.toContain('at most one light personal touch');
@@ -190,7 +192,17 @@ describe('expansionPrompt lyric-selection guidance', () => {
     expect(people).toBeGreaterThan(theme);
   });
 
-  it('carries the verse-line name rule and the fidelity rule into the naming prompt', () => {
+  it('carries the first-person voice rule into the plain naming prompt', () => {
+    const snapshot = sessionStyleSnapshotSchema.parse({
+      stylePrompt: 'warm folk',
+      vocalMode: 'vocal',
+    });
+    const prompt = namingPrompt({ snapshot, listener: LISTENER });
+    const count = (text: string) => prompt.split(text).length - 1;
+    expect(count('The listener sings in the first person')).toBe(1);
+  });
+
+  it('carries the verse-line city rule and the fidelity rule into the naming prompt', () => {
     const snapshot = sessionStyleSnapshotSchema.parse({
       stylePrompt: 'warm folk',
       vocalMode: 'vocal',
@@ -446,9 +458,9 @@ describe('trackLyricBriefPrompt', () => {
     expect(prompt).toMatch(/never reuse their opening image, hook, or scene/i);
   });
 
-  it('allows the name as a some-tracks verse touch and grounds the brief in the session notes', () => {
+  it('allows the city as a some-tracks verse touch and grounds the brief in the session notes', () => {
     const prompt = trackLyricBriefPrompt(input);
-    expect(prompt).toContain('in a verse line in SOME tracks');
+    expect(prompt).toContain("The listener's city may appear in a verse line in SOME tracks");
     expect(prompt).toContain('never the hook, chorus refrain, or opening, and not in every track');
     expect(prompt).not.toContain('at most one light personal touch');
     expect(prompt).toContain('theme: night rides; people: Mia');
@@ -491,6 +503,15 @@ describe('trackLyricBriefPrompt', () => {
     expect(prompt).not.toMatch(/previous briefs/i);
     expect(prompt).toMatch(/first/i);
     expect(prompt).toContain('theme: night rides; people: Mia');
+  });
+
+  it("keeps the notes' first-person singer and never mentions the listener's name", () => {
+    const prompt = trackLyricBriefPrompt(input);
+    expect(prompt).toContain(
+      'The song is sung in the first person: the notes\' "I"/"me" is the singer — keep it, ' +
+        'never turn it into a name or "he"/"she".',
+    );
+    expect(prompt).not.toMatch(/listener's name/);
   });
 
   it('grounds the brief in the listening request when one is supplied', () => {
@@ -547,12 +568,29 @@ describe('expansionPrompt for a request that may include the listener', () => {
     expect(prompt).toContain('what the listener shares with them or brings to the moment');
   });
 
-  it('makes an included listener a named participant, lifting the verse-line name limit', () => {
+  it('lists an included listener among the people as the song\'s "I", never by profile name', () => {
     const prompt = expansionPrompt('Me, Jonas and Clara on a trip to the moon', LISTENER);
     expect(prompt).toMatch(
       /When includesListener is true, the listener is a participant in the scene like any named Person/,
     );
-    expect(prompt).toContain('When includesListener is false: ');
+    expect(prompt).toContain('list them among the people as the song\'s "I"');
+    expect(prompt).toContain('"people: me + Jonas + Clara"');
+    expect(prompt).not.toContain('by their profile name when one is given');
+    expect(prompt).not.toMatch(/limit on the listener's name/);
+    expect(prompt).not.toContain('When includesListener is false');
+  });
+
+  it('carries the listener as "I" in the notes, also when the profile or About names them', () => {
+    const prompt = expansionPrompt('A song about me running along the Elbe at dawn', {
+      ...LISTENER,
+      about: 'Emma runs along the Elbe every morning.',
+    });
+    expect(prompt).toContain(
+      'The listener sings in the first person: in lyricContext they are "I"/"me" in the ' +
+        'notes\' language, never their name, "he"/"she", or "the listener", also when the ' +
+        'profile or an About speaks of them by name or in the third person',
+    );
+    expect(prompt).toContain('Other people keep their names.');
   });
 
   it('still asks for lyric notes, with the profile, when the listener is not a named participant', () => {
@@ -584,6 +622,7 @@ describe('expansionPrompt for a request that may include the listener', () => {
     expect(count('For vocal lyricContext: The listening request')).toBe(1);
     expect(count('Example lyricContext:')).toBe(1);
     expect(count('at least one fact')).toBe(1);
+    expect(count('The listener sings in the first person')).toBe(1);
   });
 
   it('withholds the About from a session started without the profile', () => {
@@ -643,7 +682,7 @@ describe('namingPrompt for a More Like This context', () => {
 
       Listener profile (volunteered by the listener): name: John
       The general profile may lightly inspire title and trackTitles.
-      For vocal lyricContext: The listening request is the primary creative direction. Keep the request's actual theme AND attitude — boastful, ruthless, dark, competitive, or playful stays the narrator's voice; never soften, moralize, or invert it into a lesson, redemption arc, or its opposite. Pick only the FEW profile details (roughly 2-4) that genuinely serve the request and DEVELOP them into one scene or story; every other profile fact stays out. The selected details are raw material to extend creatively, never lines to quote; do not try to maximize profile coverage. The listener's name or city may appear in a verse line in SOME tracks as a light personal touch — never the hook, chorus refrain, or opening, and not in every track. Neither belongs at the start of the notes. Lead the notes with the central theme or story moment, then imagery; people and setting come last and only when they serve the theme. Write lyricContext as compact, labeled creative notes instead of prose sentences. Use semicolons between categories and commas within categories. Include only useful categories from: central theme, story moments, imagery, emotional arc, people/relationships, setting. Omit categories that add no value. Do not produce a biography, resume, or unstructured inventory of profile facts. If nothing in the profile fits, build the notes from the listening request without forced personalization. Return only the labeled notes, with no selection rationale.
+      For vocal lyricContext: The listening request is the primary creative direction. Keep the request's actual theme AND attitude — boastful, ruthless, dark, competitive, or playful stays the narrator's voice; never soften, moralize, or invert it into a lesson, redemption arc, or its opposite. Pick only the FEW profile details (roughly 2-4) that genuinely serve the request and DEVELOP them into one scene or story; every other profile fact stays out. The selected details are raw material to extend creatively, never lines to quote; do not try to maximize profile coverage. The listener sings in the first person: in lyricContext they are "I"/"me" in the notes' language, never their name, "he"/"she", or "the listener", also when the profile or an About speaks of them by name or in the third person; their name never appears in the lyrics. Other people keep their names. The listener's city may appear in a verse line in SOME tracks as a light personal touch — never the hook, chorus refrain, or opening, and not in every track. The city never opens the notes. Lead the notes with the central theme or story moment, then imagery; people and setting come last and only when they serve the theme. Write lyricContext as compact, labeled creative notes instead of prose sentences. Use semicolons between categories and commas within categories. Include only useful categories from: central theme, story moments, imagery, emotional arc, people/relationships, setting. Omit categories that add no value. Do not produce a biography, resume, or unstructured inventory of profile facts. If nothing in the profile fits, build the notes from the listening request without forced personalization. Return only the labeled notes, with no selection rationale.
       Example lyricContext: "theme: strain turning to pride; scene: rainy mountain climb, jokes on steep turns; imagery: spinning wheels, distant bells, thin air; people: John + Tina, parent/child".
 
       Style: warm synthwave, night drive"

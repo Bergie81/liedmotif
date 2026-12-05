@@ -150,12 +150,28 @@ const THEME_FIDELITY_RULE =
   "competitive, or playful stays the narrator's voice; never soften, moralize, " +
   'or invert it into a lesson, redemption arc, or its opposite.';
 
-/** The name-mention rule, shared verbatim by the guidance and the brief prompt:
+/** The city-mention rule, shared verbatim by the guidance and the brief prompt:
  * an occasional verse-line touch, never a hook and never a constant. */
-const NAME_MENTION_RULE =
-  "The listener's name or city may appear in a verse line in SOME tracks as a " +
+const CITY_MENTION_RULE =
+  "The listener's city may appear in a verse line in SOME tracks as a " +
   'light personal touch — never the hook, chorus refrain, or opening, and not ' +
   'in every track.';
+
+/** The listener is the voice of their songs. A model otherwise copies the name
+ * from the profile, or the third person from an About written as "Emma runs …",
+ * into the notes, and the music model then sings about the listener as a
+ * stranger. */
+const LISTENER_VOICE_RULE =
+  'The listener sings in the first person: in lyricContext they are "I"/"me" in the ' +
+  'notes\' language, never their name, "he"/"she", or "the listener", also when the ' +
+  'profile or an About speaks of them by name or in the third person; their name never ' +
+  'appears in the lyrics. Other people keep their names.';
+
+/** The brief only sees the notes, so it keeps their singer rather than
+ * resolving who the listener is. */
+const BRIEF_VOICE_RULE =
+  'The song is sung in the first person: the notes\' "I"/"me" is the singer — keep it, ' +
+  'never turn it into a name or "he"/"she".';
 
 /** How lyric notes are selected and written. With the listener's own About in
  * hand, the About block sets the one fact it always contributes; beyond that,
@@ -166,7 +182,8 @@ const lyricContextGuidance = (ownAbout: boolean): string =>
     THEME_FIDELITY_RULE,
     'Pick only the FEW profile details (roughly 2-4) that genuinely serve the request and DEVELOP them into one scene or story; every other profile fact stays out.',
     'The selected details are raw material to extend creatively, never lines to quote; do not try to maximize profile coverage.',
-    `${NAME_MENTION_RULE} Neither belongs at the start of the notes.`,
+    LISTENER_VOICE_RULE,
+    `${CITY_MENTION_RULE} The city never opens the notes.`,
     'Lead the notes with the central theme or story moment, then imagery; people and setting come last and only when they serve the theme.',
     'Write lyricContext as compact, labeled creative notes instead of prose sentences.',
     'Use semicolons between categories and commas within categories.',
@@ -190,19 +207,17 @@ const LISTENER_PERSPECTIVE_RULE =
   'names, so the notes say what the listener shares with them or brings to the moment, ' +
   'built on a request-relevant profile or About detail whenever one fits.';
 
-/** What the model's own `includesListener` answer changes in the lyric notes.
- * A listener the request puts in the scene is a character in it, so the
- * light-touch limit on their name (which keeps a profile from being sung into
- * every request) gives way. The lead sentence exists because a model otherwise
- * reads "no listener" as "no notes" and returns none for a request about nobody
- * in particular. */
+/** What the model's own `includesListener` answer changes in the lyric notes:
+ * a listener the request puts in the scene is a character in it, listed as the
+ * song's "I". The lead sentence exists because a model otherwise reads "no
+ * listener" as "no notes" and returns none for a request about nobody in
+ * particular. */
 const LISTENER_IN_SCENE_RULE =
   'includesListener decides only whether the listener is a named participant, never whether ' +
   'lyricContext is written or whether the profile may inform it. ' +
   'When includesListener is true, the listener is a participant in the scene like any named ' +
-  'Person: for vocal lyricContext, list them among the people (by their profile name when ' +
-  "one is given) with a part in the story, and the limit on the listener's name does not " +
-  'apply. When includesListener is false: that limit holds.';
+  'Person: for vocal lyricContext, list them among the people as the song\'s "I", never by ' +
+  'their profile name (e.g. "people: me + Jonas + Clara"), with a part in the story.';
 
 const LYRIC_CONTEXT_EXAMPLE =
   'Example lyricContext: "theme: strain turning to pride; scene: rainy mountain climb, ' +
@@ -637,7 +652,8 @@ export function trackLyricBriefPrompt(input: TrackLyricBriefInput): string {
     `Write ONE fresh compact lyric brief for the NEXT track of a running music session: ` +
     `compact labeled creative notes in the same format as the session notes, under ` +
     `${TRACK_LYRIC_BRIEF_TARGET_CHARS} characters. ${languageRule}\n` +
-    `${direction} ${THEME_FIDELITY_RULE} ${NAME_MENTION_RULE} ${NAMED_REFERENCE_NAME_RULE}\n` +
+    `${direction} ${THEME_FIDELITY_RULE} ${BRIEF_VOICE_RULE} ${CITY_MENTION_RULE} ` +
+    `${NAMED_REFERENCE_NAME_RULE}\n` +
     `${variety}\n` +
     `Respond with ONLY the notes.\n\n` +
     `Session lyric notes: ${input.lyricContext}\n` +
