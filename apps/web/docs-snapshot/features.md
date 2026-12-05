@@ -126,7 +126,7 @@ Press the dice beside the request field. Pick a **Theme**, a **Language**, **Voc
 
 From the preview, **Start Session** starts it, **Try Another** proposes a new one, **Change Settings** goes back and **Dismiss** throws it away. A proposal buys no music, though it does use your text AI if one is connected. It also works without one. Like starting a session, it needs budget left. It runs for the proposal's own length when it has one, and otherwise for your [default session duration](#session-duration).
 
-The proposal fills in the form on **Home**, so you can edit it first. An unstarted proposal is still there on your next visit. The theme **A Song About Me** always has vocals.
+The proposal fills in the form on **Home**, so you can edit it first, and closing Surprise Me keeps it there. **Dismiss** also empties the form, unless you already changed it. A proposal you don't start waits behind the dice: on your next visit the request field starts empty, and the dice opens straight on the proposal. The theme **A Song About Me** always has vocals.
 
 Or ask [Roadie](#ask-roadie): "surprise me". The suggestion Roadie prepares is the one Surprise Me shows.
 

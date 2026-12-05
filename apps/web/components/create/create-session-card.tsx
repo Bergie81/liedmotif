@@ -84,27 +84,26 @@ export function CreateSessionCard({
 }) {
   const clientId = useClientId();
   const router = useRouter();
-  // The proposal Surprise Me is showing. A search hand-off outranks a pending
-  // one for the form's opening words: it is what the User just asked for.
+  // The proposal Surprise Me is showing. One pending from an earlier visit
+  // waits behind the dice: the form opens on the User's own words and picks,
+  // and only a proposal found during this visit fills it.
   const [proposal, setProposal] = useState(surprise?.pending ?? null);
-  const seed = initialPrompt ? null : proposal;
-  // Whether the form holds the shown proposal's prefill: not while a search
-  // hand-off's words outrank it.
-  const [formHoldsProposal, setFormHoldsProposal] = useState(seed != null);
-  const [prompt, setPrompt] = useSeededPrompt(initialPrompt ?? seed?.edit.prompt);
-  const [draft, setDraft] = useState<CreateSessionDraft>(() => ({
+  // Whether the form holds the shown proposal's prefill.
+  const [formHoldsProposal, setFormHoldsProposal] = useState(false);
+  const [prompt, setPrompt] = useSeededPrompt(initialPrompt);
+  const ownPicks: DescribeFineTune = {
     genres: [],
     energy: 'auto',
     vocal: 'auto',
     voice: 'any',
     ownVoice: false,
     language: defaultLanguage,
-    ...(seed ? surpriseFineTune(seed.edit) : {}),
+  };
+  const [draft, setDraft] = useState<CreateSessionDraft>(() => ({
+    ...ownPicks,
     guardrails: DEFAULT_GUARDRAIL_DRAFT,
   }));
-  const [targetDurationMinutes, setTargetDurationMinutes] = useState<number | null>(
-    seed?.edit.durationMinutes ?? null,
-  );
+  const [targetDurationMinutes, setTargetDurationMinutes] = useState<number | null>(null);
   const [coverStyle, setCoverStyle] = useState<CoverStyleChoice>(defaultCoverStyle);
   const [useStandardCover, setUseStandardCover] = useState(defaultUseStandardCover);
   // Start-without-profile (default off): reset by the card's unmount on
@@ -114,12 +113,13 @@ export function CreateSessionCard({
   // that lands the button must show the click was taken.
   const [starting, setStarting] = useState(false);
   // A suggestion made elsewhere (Roadie) reaches the page as a new pending one
-  // on its next render, and replaces the one shown.
+  // on its next render: it replaces the one shown and waits behind the dice,
+  // never overwriting what the User is typing.
   const pendingId = surprise?.pending?.id ?? null;
   const [seenPendingId, setSeenPendingId] = useState(pendingId);
   if (pendingId !== seenPendingId) {
     setSeenPendingId(pendingId);
-    if (surprise?.pending && pendingId !== proposal?.id) showProposal(surprise.pending);
+    if (surprise?.pending) holdProposal(surprise.pending);
   }
   function durationOf(minutes: number | null) {
     return minutes != null ? { targetDurationMinutes: minutes } : {};
@@ -205,10 +205,19 @@ export function CreateSessionCard({
   }
 
   // A proposal's words, picks and length land in the form as a plain prefill;
-  // the Guardrails are the User's own and stay as set.
+  // the Guardrails are the User's own and stay as set. A dismissed proposal
+  // takes its untouched prefill with it; words the User edited stay theirs.
   function showProposal(next: SurpriseProposal | null) {
     setProposal(next);
-    if (!next) return;
+    if (!next) {
+      if (proposal && formMatchesSurprise(prompt, draft, proposal.edit)) {
+        setFormHoldsProposal(false);
+        setPrompt('');
+        setDraft((current) => ({ ...current, ...ownPicks }));
+        setTargetDurationMinutes(null);
+      }
+      return;
+    }
     setFormHoldsProposal(true);
     toast.dismiss(START_KEY);
     setPrompt(next.edit.prompt);

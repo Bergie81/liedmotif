@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { SurpriseProposal } from '@liedmotif/shared';
 import { shownToasts, toast } from '@/lib/toast';
 
@@ -190,6 +190,7 @@ describe('Start Session button', () => {
 });
 
 describe('Surprise Me in the creation card', () => {
+  /** A proposal from an earlier visit, waiting behind the dice. */
   function mount() {
     const onStart = vi.fn();
     const onStartSurprise = vi.fn();
@@ -203,8 +204,37 @@ describe('Surprise Me in the creation card', () => {
     return { onStart, onStartSurprise };
   }
 
-  it('Start Session starts the untouched proposal by identity with the card’s duration and cover choices', () => {
-    const { onStart, onStartSurprise } = mount();
+  /** Find a Surprise during this visit, which fills the form, then close the modal. */
+  async function mountFound({
+    found = EMBER,
+    onStartSurprise = vi.fn(),
+    ...props
+  }: Partial<ComponentProps<typeof CreateSessionCard>> & {
+    found?: SurpriseProposal;
+    onStartSurprise?: Mock<
+      NonNullable<ComponentProps<typeof CreateSessionCard>['surprise']>['onStart']
+    >;
+  } = {}) {
+    const onStart = vi.fn();
+    api.proposeSurprise.mockResolvedValueOnce({ ok: true, data: { proposal: found } });
+    render(
+      createElement(CreateSessionCard, {
+        onStart,
+        llmConfigured: true,
+        ...props,
+        surprise: { pending: null, onStart: onStartSurprise },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Surprise Me' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Find a Surprise' }));
+    await screen.findByTestId('surprise-preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    return { onStart, onStartSurprise };
+  }
+
+  it('Start Session starts the untouched proposal by identity with the card’s duration and cover choices', async () => {
+    const { onStart, onStartSurprise } = await mountFound();
     fireEvent.change(screen.getByLabelText(/Session duration/, { selector: 'input' }), {
       target: { value: '20' },
     });
@@ -218,22 +248,16 @@ describe('Surprise Me in the creation card', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
-  it('shows a proposal without a language as Auto Detect under a German Default language and starts it by identity', () => {
-    const onStart = vi.fn();
-    const onStartSurprise = vi.fn();
+  it('shows a proposal without a language as Auto Detect under a German Default language and starts it by identity', async () => {
     const noLanguage: SurpriseProposal = {
       ...EMBER,
       language: null,
       edit: { ...EMBER.edit, language: null },
     };
-    render(
-      createElement(CreateSessionCard, {
-        onStart,
-        llmConfigured: true,
-        defaultLanguage: 'German',
-        surprise: { pending: noLanguage, onStart: onStartSurprise },
-      }),
-    );
+    const { onStart, onStartSurprise } = await mountFound({
+      found: noLanguage,
+      defaultLanguage: 'German',
+    });
 
     expect(screen.getByTestId('session-language').textContent).toContain('Auto Detect');
     fireEvent.click(screen.getByTestId('start-vibe'));
@@ -243,8 +267,8 @@ describe('Surprise Me in the creation card', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
-  it('sets the duration to the proposal’s own and starts with it', () => {
-    const { onStartSurprise } = mount();
+  it('sets the duration to the proposal’s own and starts with it', async () => {
+    const { onStartSurprise } = await mountFound();
     expect(
       screen
         .getByLabelText(/Session duration/, { selector: 'input' })
@@ -254,19 +278,11 @@ describe('Surprise Me in the creation card', () => {
     expect(onStartSurprise.mock.calls[0]![0]).toMatchObject({ targetDurationMinutes: 45 });
   });
 
-  it('leaves a proposal without a length on Auto and starts it with no target', () => {
-    const onStartSurprise = vi.fn();
-    render(
-      createElement(CreateSessionCard, {
-        onStart: vi.fn(),
-        llmConfigured: true,
-        defaultSessionDurationMinutes: 15,
-        surprise: {
-          pending: { ...EMBER, edit: { ...EMBER.edit, durationMinutes: null } },
-          onStart: onStartSurprise,
-        },
-      }),
-    );
+  it('leaves a proposal without a length on Auto and starts it with no target', async () => {
+    const { onStartSurprise } = await mountFound({
+      found: { ...EMBER, edit: { ...EMBER.edit, durationMinutes: null } },
+      defaultSessionDurationMinutes: 15,
+    });
 
     expect(
       screen
@@ -277,13 +293,29 @@ describe('Surprise Me in the creation card', () => {
     expect(onStartSurprise.mock.calls[0]![0]).not.toHaveProperty('targetDurationMinutes');
   });
 
-  it('opens on the pending proposal’s words and leaves a search hand-off alone', () => {
-    mount();
-    expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe(
-      EMBER.edit.prompt,
+  it('opens on an empty form with the User’s own picks and length while a proposal from an earlier visit waits behind the dice', async () => {
+    render(
+      createElement(CreateSessionCard, {
+        onStart: vi.fn(),
+        llmConfigured: true,
+        defaultLanguage: 'French',
+        surprise: { pending: EMBER, onStart: vi.fn() },
+      }),
     );
-    cleanup();
 
+    expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByTestId('session-language').textContent).toContain('French');
+    expect(
+      screen
+        .getByLabelText(/Session duration/, { selector: 'input' })
+        .getAttribute('aria-valuetext'),
+    ).toBe('Auto · 30 min');
+    fireEvent.click(screen.getByRole('button', { name: 'Surprise Me' }));
+    expect(await screen.findByTestId('surprise-preview')).toBeTruthy();
+    expect(screen.getByText('Ember Choir')).toBeTruthy();
+  });
+
+  it('leaves a search hand-off’s words alone while a proposal waits', () => {
     render(
       createElement(CreateSessionCard, {
         onStart: vi.fn(),
@@ -297,8 +329,8 @@ describe('Surprise Me in the creation card', () => {
     );
   });
 
-  it('starts an edited proposal as an ordinary request', () => {
-    const { onStart, onStartSurprise } = mount();
+  it('starts an edited proposal as an ordinary request', async () => {
+    const { onStart, onStartSurprise } = await mountFound();
     fireEvent.change(screen.getByTestId('vibe-prompt'), {
       target: { value: `${EMBER.edit.prompt} With a choir.` },
     });
@@ -315,8 +347,8 @@ describe('Surprise Me in the creation card', () => {
     });
   });
 
-  it('starts an ordinary request when Start without profile differs from the proposal’s', () => {
-    const { onStart, onStartSurprise } = mount();
+  it('starts an ordinary request when Start without profile differs from the proposal’s', async () => {
+    const { onStart, onStartSurprise } = await mountFound();
     fireEvent.click(screen.getByTestId('skip-profile'));
     fireEvent.click(screen.getByTestId('start-vibe'));
 
@@ -349,6 +381,47 @@ describe('Surprise Me in the creation card', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  describe('Dismiss', () => {
+    function durationText() {
+      return screen
+        .getByLabelText(/Session duration/, { selector: 'input' })
+        .getAttribute('aria-valuetext');
+    }
+
+    async function dismiss() {
+      api.dismissSurprise.mockResolvedValueOnce({ ok: true, data: {} });
+      fireEvent.click(screen.getByRole('button', { name: 'Surprise Me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+      await waitFor(() => expect(screen.queryByTestId('surprise-preview')).toBeNull());
+    }
+
+    it('empties a form that still holds the proposal untouched, back to the User’s own picks and length', async () => {
+      await mountFound({ defaultLanguage: 'French' });
+      expect(screen.getByTestId('session-language').textContent).toContain('German');
+
+      await dismiss();
+
+      expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe('');
+      expect(screen.getByTestId('session-language').textContent).toContain('French');
+      expect(durationText()).toBe('Auto · 30 min');
+    });
+
+    it('leaves an edited form as the User left it', async () => {
+      await mountFound({ defaultLanguage: 'French' });
+      fireEvent.change(screen.getByTestId('vibe-prompt'), {
+        target: { value: `${EMBER.edit.prompt} With a choir.` },
+      });
+
+      await dismiss();
+
+      expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe(
+        `${EMBER.edit.prompt} With a choir.`,
+      );
+      expect(screen.getByTestId('session-language').textContent).toContain('German');
+      expect(durationText()).toBe('45 min');
+    });
+  });
+
   it('the modal’s Start honors a Start without profile flipped after the proposal was made', async () => {
     const { onStart, onStartSurprise } = mount();
     fireEvent.click(screen.getByTestId('skip-profile'));
@@ -358,7 +431,15 @@ describe('Surprise Me in the creation card', () => {
     expect(onStartSurprise).not.toHaveBeenCalled();
     expect(onStart.mock.calls[0]![0]).toMatchObject({
       skipProfile: true,
-      input: { mode: 'prompt', prompt: EMBER.edit.prompt },
+      targetDurationMinutes: 45,
+      input: {
+        mode: 'prompt',
+        prompt: EMBER.edit.prompt,
+        genres: ['indie'],
+        energy: 'medium',
+        vocal: 'vocal',
+        language: 'German',
+      },
     });
   });
 
@@ -375,7 +456,7 @@ describe('Surprise Me in the creation card', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
-  it('shows a suggestion made elsewhere once the page re-reads it, and tries another from it', async () => {
+  it('holds a suggestion made elsewhere behind the dice once the page re-reads it, and tries another from it', async () => {
     const harbor: SurpriseProposal = {
       ...EMBER,
       id: '33333333-3333-4333-8333-333333333333',
@@ -390,6 +471,7 @@ describe('Surprise Me in the creation card', () => {
         surprise: { pending: EMBER, onStart: onStartSurprise },
       }),
     );
+    fireEvent.change(screen.getByTestId('vibe-prompt'), { target: { value: 'late night drive' } });
 
     rerender(
       createElement(CreateSessionCard, {
@@ -399,8 +481,13 @@ describe('Surprise Me in the creation card', () => {
     );
 
     expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe(
-      harbor.edit.prompt,
+      'late night drive',
     );
+    expect(
+      screen
+        .getByLabelText(/Session duration/, { selector: 'input' })
+        .getAttribute('aria-valuetext'),
+    ).toBe('Auto · 30 min');
     fireEvent.click(screen.getByRole('button', { name: 'Surprise Me' }));
     expect(await screen.findByText('Harbor Morning')).toBeTruthy();
     api.proposeSurprise.mockResolvedValue({ ok: true, data: { proposal: EMBER } });
@@ -459,7 +546,7 @@ describe('Surprise Me in the creation card', () => {
 
     /** Try another from EMBER, Cancel it, and the server has kept HARBOR meanwhile. */
     async function cancelLate() {
-      const mounted = mount();
+      const mounted = await mountFound();
       fireEvent.change(screen.getByLabelText(/Session duration/, { selector: 'input' }), {
         target: { value: '20' },
       });
@@ -525,18 +612,12 @@ describe('Surprise Me in the creation card', () => {
         },
       }),
     );
-    render(
-      createElement(CreateSessionCard, {
-        onStart: vi.fn(),
-        llmConfigured: true,
-        surprise: { pending: EMBER, onStart: onStartSurprise },
-      }),
-    );
+    await mountFound({ onStartSurprise });
 
     fireEvent.click(screen.getByTestId('start-vibe'));
 
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     expect(onStartSurprise).toHaveBeenCalledOnce();
-    expect(api.proposeSurprise).not.toHaveBeenCalled();
+    expect(api.proposeSurprise).toHaveBeenCalledOnce();
   });
 });
