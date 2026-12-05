@@ -548,7 +548,7 @@ async function rewrittenNaming(
     },
     coverConcept: naming.coverConcept,
     autoCoverStyle: naming.autoCoverStyle,
-    includesListener: context && !skipProfile ? naming.includesListener === true : false,
+    includesListener: Boolean(context) && !skipProfile && naming.includesListener === true,
   };
 }
 
