@@ -71,8 +71,16 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // The browser audio harness reaches the dev server through IPv4 loopback.
-  allowedDevOrigins: ['127.0.0.1'],
+  // The browser audio harness reaches the dev server through IPv4 loopback;
+  // DEV_ALLOWED_ORIGINS adds hosts (comma-separated) that open `npm run dev`
+  // from another machine.
+  allowedDevOrigins: [
+    '127.0.0.1',
+    ...(process.env.DEV_ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((host) => host.trim())
+      .filter(Boolean),
+  ],
   headers: async () => [{ source: '/:path*', headers: securityHeaders }],
   // Caddy owns response compression (zstd/gzip). Compressing in the Node
   // process would spend app CPU next to the audio streams and defeat Caddy's
