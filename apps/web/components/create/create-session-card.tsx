@@ -207,10 +207,12 @@ export function CreateSessionCard({
   // A proposal's words, picks and length land in the form as a plain prefill;
   // the Guardrails are the User's own and stay as set. A dismissed proposal
   // takes its untouched prefill with it; words the User edited stay theirs.
+  // The Guardrails were never the proposal's, so they do not count as an edit.
   function showProposal(next: SurpriseProposal | null) {
     setProposal(next);
     if (!next) {
-      if (proposal && formMatchesSurprise(prompt, draft, proposal.edit)) {
+      const prefill = { ...draft, guardrails: DEFAULT_GUARDRAIL_DRAFT };
+      if (proposal && formMatchesSurprise(prompt, prefill, proposal.edit)) {
         setFormHoldsProposal(false);
         setPrompt('');
         setDraft((current) => ({ ...current, ...ownPicks }));

@@ -626,6 +626,26 @@ describe.skipIf(skip)('POST /api/sessions/more-like-this — without my profile 
     expect(sent).not.toContain('Mira');
   });
 
+  it('reads the owner’s own name as the owner, not as a Person whose name it contains', async () => {
+    await seedPeople(holder.viewerUserId!);
+    const owner = await ensureOwnerPerson(testDb.db, holder.viewerUserId!);
+    await updatePerson(testDb.db, {
+      ownerUserId: holder.viewerUserId!,
+      personId: owner.id,
+      name: 'Anna Maria',
+      about: owner.about,
+    });
+    const { trackId } = await seedOwnTrack();
+
+    await createdSession(
+      await post({ seedTrackIds: [trackId], context: 'for Anna Maria', skipProfile: true }),
+    );
+
+    const sent = JSON.stringify(holder.namingCalls[0]);
+    expect(sent).not.toContain('bakes sourdough');
+    expect(sent).not.toContain('grew up by the sea');
+  });
+
   it('never stores the listener as in the scene, whatever the call answers', async () => {
     const { trackId } = await seedOwnTrack();
     holder.naming = () => ({ ...COOKING, includesListener: true });

@@ -406,6 +406,16 @@ describe('Surprise Me in the creation card', () => {
       expect(durationText()).toBe('Auto · 30 min');
     });
 
+    it('empties the untouched proposal while the User’s own Guardrails stay set', async () => {
+      await mountFound();
+      fireEvent.change(screen.getByLabelText('Avoid'), { target: { value: 'saxophone' } });
+
+      await dismiss();
+
+      expect((screen.getByTestId('vibe-prompt') as HTMLTextAreaElement).value).toBe('');
+      expect((screen.getByLabelText('Avoid') as HTMLInputElement).value).toBe('saxophone');
+    });
+
     it('leaves an edited form as the User left it', async () => {
       await mountFound({ defaultLanguage: 'French' });
       fireEvent.change(screen.getByTestId('vibe-prompt'), {

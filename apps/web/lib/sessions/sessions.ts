@@ -149,12 +149,16 @@ async function listenerContextForIntent(
   const context: PersonMatchContext = { ...options, vocal };
   if (vocalsRuledOut(context)) return general;
   const everyone = await listPeople(db, ownerUserId);
-  // A picks-only change has no message: People are matched over the history alone.
-  const { people, about } = personLyricContextForRequest(
+  // A picks-only change has no message: People are matched over the history
+  // alone. The owner stays in the match, so their own name never reads as a
+  // Person whose name it contains; without the profile only their About goes.
+  const matched = personLyricContextForRequest(
     input.mode === 'prompt' ? input.prompt : '',
-    skipProfile ? everyone.filter((person) => person.role !== 'owner') : everyone,
+    everyone,
     context,
   );
+  const people = matched.people;
+  const about = skipProfile ? '' : matched.about;
   if (people.length === 0 && !about) return general;
   return {
     ...(general ?? {}),
