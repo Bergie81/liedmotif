@@ -1,0 +1,181 @@
+// Settings → Updates API: the overview the page reads and Check now, which asks
+// GitHub for the newest release (a stubbed fetch here) and stores the answer.
+
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getUpdateCheck, updateUsageLimits } from '@liedmotif/db';
+import {
+  connectTestDb,
+  TEST_DATABASE_URL,
+  truncateTables,
+  type TestDb,
+} from '@liedmotif/db/testing';
+import { APP_VERSION } from '@/lib/admin/app-version';
+
+const holder = vi.hoisted(() => ({ db: null as unknown, admin: true }));
+vi.mock('@/lib/db', () => ({ getDb: () => holder.db }));
+vi.mock('@/lib/auth/session', () => ({
+  getAdminSession: async () => (holder.admin ? { user: { id: 'admin-1' } } : null),
+  getAppSession: async () => ({ user: { id: holder.admin ? 'admin-1' : 'member-1' } }),
+}));
+
+const updates = await import('@/app/api/settings/updates/route');
+const updatesCheck = await import('@/app/api/settings/updates/check/route');
+
+const skip = !TEST_DATABASE_URL;
+let testDb: TestDb;
+
+/** One version above the running one, so the answer is always "newer". */
+const NEWER = APP_VERSION.replace(/^(\d+)\./, (_, major: string) => `${Number(major) + 1}.`);
+
+function get() {
+  return updates.GET(new Request('http://localhost/api/settings/updates'));
+}
+
+function checkNow() {
+  return updatesCheck.POST(
+    new Request('http://localhost/api/settings/updates/check', { method: 'POST' }),
+  );
+}
+
+/** GitHub's `releases/latest` redirecting to `tag`. */
+function githubRedirectsTo(tag: string) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: `https://github.com/bergie81/liedmotif/releases/tag/${tag}` },
+        }),
+    ),
+  );
+}
+
+function githubUnreachable() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    }),
+  );
+}
+
+beforeAll(async () => {
+  if (skip) return;
+  testDb = await connectTestDb('updates-routes-test');
+  holder.db = testDb.db;
+}, 60_000);
+
+afterAll(async () => {
+  if (skip) return;
+  await testDb.pool.end();
+});
+
+beforeEach(async () => {
+  if (skip) return;
+  await truncateTables(testDb.pool, ['app_settings']);
+  await updateUsageLimits(testDb.db, { resetTimezone: 'Europe/Berlin' });
+  holder.admin = true;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe.skipIf(skip)('GET /api/settings/updates', () => {
+  it('shows the running version and no answer before the first check', async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({
+      runningVersion: APP_VERSION,
+      check: { newestVersion: null, checkedAt: null, failedAt: null },
+      timezone: 'Europe/Berlin',
+      updateAvailable: false,
+      checkFailed: false,
+      releaseNotesUrl: null,
+    });
+  });
+});
+
+describe.skipIf(skip)('POST /api/settings/updates/check', () => {
+  it('stores a newer release and answers that an update is available', async () => {
+    githubRedirectsTo(`v${NEWER}`);
+    const before = Date.now();
+
+    const res = await checkNow();
+
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data).toMatchObject({
+      runningVersion: APP_VERSION,
+      check: { newestVersion: NEWER, failedAt: null },
+      updateAvailable: true,
+      checkFailed: false,
+      releaseNotesUrl: `https://github.com/bergie81/liedmotif/releases/tag/v${NEWER}`,
+    });
+    expect(Date.parse(data.check.checkedAt)).toBeGreaterThanOrEqual(before);
+    expect((await (await get()).json()).data).toEqual(data);
+  });
+
+  it('answers up to date when the newest release is the running version', async () => {
+    githubRedirectsTo(`v${APP_VERSION}`);
+    const { data } = await (await checkNow()).json();
+    expect(data.check.newestVersion).toBe(APP_VERSION);
+    expect(data.updateAvailable).toBe(false);
+  });
+
+  it('keeps the last good answer when GitHub cannot be reached, and records the failure', async () => {
+    githubRedirectsTo(`v${NEWER}`);
+    const good = (await (await checkNow()).json()).data.check;
+
+    githubUnreachable();
+    const res = await checkNow();
+
+    expect(res.status).toBe(502);
+    expect((await res.json()).error.message).toBe('Could not reach GitHub. Try again later.');
+    const { data } = await (await get()).json();
+    expect(data).toMatchObject({
+      check: { newestVersion: NEWER, checkedAt: good.checkedAt },
+      updateAvailable: true,
+      checkFailed: true,
+    });
+    expect(Date.parse(data.check.failedAt)).toBeGreaterThanOrEqual(Date.parse(good.checkedAt));
+  });
+
+  it('records a failure when the repository has no release', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: 'https://github.com/bergie81/liedmotif/releases' },
+          }),
+      ),
+    );
+    expect((await checkNow()).status).toBe(502);
+    const { data } = await (await get()).json();
+    expect(data.check.newestVersion).toBeNull();
+    expect(data.checkFailed).toBe(true);
+  });
+});
+
+describe.skipIf(skip)('Member access', () => {
+  // `requireAdminOwnerId` refuses a Member exactly like a signed-out caller
+  // (401), so a Member learns nothing about the Instance's version.
+  it('refuses a Member on every updates route, never asking GitHub or storing anything', async () => {
+    holder.admin = false;
+    githubRedirectsTo(`v${NEWER}`);
+
+    const responses = [await get(), await checkNow()];
+
+    expect(responses.map((res) => res.status)).toEqual([401, 401]);
+    for (const res of responses) expect((await res.json()).error.code).toBe('unauthorized');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await getUpdateCheck(testDb.db)).toEqual({
+      newestVersion: null,
+      checkedAt: null,
+      failedAt: null,
+    });
+  });
+});

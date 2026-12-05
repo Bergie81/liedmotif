@@ -6,7 +6,7 @@
 // `memberPool` (the shared Member ceiling), `unitCosts`
 // (the Admin's price per Track / Cover), `backupSchedule` / `backupRequest`
 // (instance backups), `assistant` (the Assistant access every Member starts
-// from), and `instanceAlerts`. Defaults are merged on read. Writes
+// from), `updateCheck` (the last check for a new release), and `instanceAlerts`. Defaults are merged on read. Writes
 // patch the stored jsonb rather than restating it, except the two that replace a
 // whole value: `backupRequest`, and `instanceAlerts`, where a recovery removes keys
 // a patch could not.
@@ -17,11 +17,14 @@ import {
   DEFAULT_BACKUP_SCHEDULE,
   DEFAULT_MEMBERS_POOL,
   DEFAULT_UNIT_COSTS,
+  DEFAULT_UPDATE_CHECK,
   type AssistantAccess,
   type BackupRequest,
   type BackupSchedule,
   type MembersPool,
+  type ReleaseLookup,
   type UnitCosts,
+  type UpdateCheck,
 } from '@liedmotif/shared';
 import type { Database } from '../client';
 import type { DbOrTx } from '../transactions';
@@ -194,4 +197,24 @@ export async function requestBackup(db: Database, at: Date = new Date()): Promis
   const request: BackupRequest = { requestedAt: at.toISOString() };
   await writeSetting(db, APP_SETTINGS_KEYS.backupRequest, request);
   return request;
+}
+
+/** The last check for a new release; all null before the first one. */
+export async function getUpdateCheck(db: DbOrTx): Promise<UpdateCheck> {
+  return getSetting(db, APP_SETTINGS_KEYS.updateCheck, DEFAULT_UPDATE_CHECK);
+}
+
+/**
+ * Store one lookup's outcome: a good answer replaces the newest version and
+ * its time; a failure only records its time, so the last good answer stands.
+ */
+export async function recordUpdateCheck(
+  db: DbOrTx,
+  lookup: ReleaseLookup,
+  at: Date = new Date(),
+): Promise<UpdateCheck> {
+  const patch: Partial<UpdateCheck> = lookup.ok
+    ? { newestVersion: lookup.version, checkedAt: at.toISOString() }
+    : { failedAt: at.toISOString() };
+  return updateSetting(db, APP_SETTINGS_KEYS.updateCheck, DEFAULT_UPDATE_CHECK, patch);
 }

@@ -115,6 +115,10 @@ export * from './limits';
 // thin Web Audio wiring and the now-playing UI.
 export * from './player';
 
+// In-app updates: the release lookup and the pure update model, shared by the
+// web app's Check now and the worker.
+export * from './updates';
+
 // Pure feedback-domain logic: the sibling-first dislike-reroll chooser,
 // shared by the web Dislike route and the worker buffer controller.
 export * from './feedback';

@@ -27,4 +27,5 @@ export * from './usage-limit-ceilings';
 export * from './unit-costs';
 export * from './cost-comparison';
 export * from './backups';
+export * from './updates';
 export * from './offline';

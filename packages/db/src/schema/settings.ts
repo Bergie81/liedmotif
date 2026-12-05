@@ -48,6 +48,11 @@ export const APP_SETTINGS_KEYS = {
   backupRequest: 'backupRequest',
   /** What every Member gets of the Assistant unless given their own (`AssistantAccess`). */
   assistant: 'assistant',
+  /**
+   * The last check for a new Liedmotif release (`UpdateCheck`), written by
+   * Check now. Each further piece of update state gets a key of its own.
+   */
+  updateCheck: 'updateCheck',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

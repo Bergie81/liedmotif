@@ -11,6 +11,7 @@ export const DOCS_PATHS = [
   'providers-and-keys#when-credits-run-out',
   'costs-and-limits',
   'backups',
+  'updates',
   'members',
   'alerts',
 ] as const;
