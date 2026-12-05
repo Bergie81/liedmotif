@@ -6,17 +6,26 @@ import type { UpdateCheck } from '../contracts/updates';
 /** A finished release: plain `X.Y.Z`, optionally tag-style with a leading `v`. */
 const RELEASE_VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
-function parseRelease(version: string): [number, number, number] | null {
-  const match = RELEASE_VERSION.exec(version);
+type Release = [number, number, number];
+
+function parseRelease(version: string | null): Release | null {
+  const match = version === null ? null : RELEASE_VERSION.exec(version);
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
 /** Whether finished release `a` is newer than finished release `b`. */
-function isNewerRelease(a: [number, number, number], b: [number, number, number]): boolean {
+function isNewerRelease(a: Release, b: Release): boolean {
   for (let i = 0; i < 3; i++) {
     if (a[i] !== b[i]) return a[i]! > b[i]!;
   }
   return false;
+}
+
+/** `newest` parsed, when it is a finished release newer than `running`; else null. */
+function availableUpdate(newest: string | null, running: string): Release | null {
+  const next = parseRelease(newest);
+  const current = parseRelease(running);
+  return next !== null && current !== null && isNewerRelease(next, current) ? next : null;
 }
 
 /**
@@ -25,14 +34,7 @@ function isNewerRelease(a: [number, number, number], b: [number, number, number]
  * Instance on a hand-picked or local build is never told to move.
  */
 export function isUpdateAvailable(newest: string | null, running: string): boolean {
-  return newerRelease(newest, running) !== null;
-}
-
-/** `newest` parsed, when it is a finished release newer than `running`; else null. */
-function newerRelease(newest: string | null, running: string): [number, number, number] | null {
-  const next = newest === null ? null : parseRelease(newest);
-  const current = parseRelease(running);
-  return next !== null && current !== null && isNewerRelease(next, current) ? next : null;
+  return availableUpdate(newest, running) !== null;
 }
 
 /**
@@ -45,9 +47,9 @@ export function isUpdateNoticeShown(
   running: string,
   dismissed: string | null,
 ): boolean {
-  const next = newerRelease(newest, running);
+  const next = availableUpdate(newest, running);
   if (next === null) return false;
-  const closed = dismissed === null ? null : parseRelease(dismissed);
+  const closed = parseRelease(dismissed);
   return closed === null || isNewerRelease(next, closed);
 }
 

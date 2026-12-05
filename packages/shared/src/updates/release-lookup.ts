@@ -18,7 +18,6 @@ export type ReleaseLookup = { ok: true; version: string } | { ok: false };
 
 /** Never throws: no release, a network error or an unexpected address is `{ ok: false }`. */
 export async function lookupNewestRelease(fetchImpl: typeof fetch = fetch): Promise<ReleaseLookup> {
-  let target: string;
   try {
     const response = await fetchImpl(LATEST_URL, {
       method: 'HEAD',
@@ -27,13 +26,13 @@ export async function lookupNewestRelease(fetchImpl: typeof fetch = fetch): Prom
     });
     const location = response.headers.get('location');
     if (!location) return { ok: false };
-    target = new URL(location, LATEST_URL).href;
+    const target = new URL(location, LATEST_URL).href;
+    if (!target.startsWith(TAG_PREFIX)) return { ok: false };
+    const match = RELEASE_TAG.exec(target.slice(TAG_PREFIX.length));
+    return match ? { ok: true, version: match[1]! } : { ok: false };
   } catch {
     return { ok: false };
   }
-  if (!target.startsWith(TAG_PREFIX)) return { ok: false };
-  const match = RELEASE_TAG.exec(target.slice(TAG_PREFIX.length));
-  return match ? { ok: true, version: match[1]! } : { ok: false };
 }
 
 /** The release page, with its notes, of a version the lookup returned. */

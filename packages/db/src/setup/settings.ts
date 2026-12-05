@@ -232,9 +232,8 @@ export async function getUpdatePreference(db: DbOrTx): Promise<UpdatePreference>
 export async function setUpdatePreference(
   db: Database,
   preference: UpdatePreference,
-): Promise<UpdatePreference> {
+): Promise<void> {
   await writeSetting(db, APP_SETTINGS_KEYS.updatePreference, preference);
-  return preference;
 }
 
 /** The release the Admin closed the Update notice for; `null` before the first close. */

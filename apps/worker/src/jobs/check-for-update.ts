@@ -13,7 +13,7 @@ export function createCheckForUpdateTask(deps: {
   db: Database;
   lookup?: () => Promise<ReleaseLookup>;
 }): Task {
-  const lookup = deps.lookup ?? (() => lookupNewestRelease());
+  const lookup = deps.lookup ?? lookupNewestRelease;
   return async () => {
     if ((await getUpdatePreference(deps.db)) === 'off') return;
     await recordUpdateCheck(deps.db, await lookup());
