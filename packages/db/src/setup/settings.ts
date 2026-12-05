@@ -7,7 +7,7 @@
 // (the Admin's price per Track / Cover), `backupSchedule` / `backupRequest`
 // (instance backups), `assistant` (the Assistant access every Member starts
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
-// `updateDismissedVersion`, and `instanceAlerts`. Defaults are merged on read. Writes
+// `updateDismissedVersion`, `updateHelperSeenAt`, and `instanceAlerts`. Defaults are merged on read. Writes
 // patch the stored jsonb rather than restating it, except the two that replace a
 // whole value: `backupRequest`, and `instanceAlerts`, where a recovery removes keys
 // a patch could not.
@@ -246,4 +246,13 @@ export async function getDismissedUpdateVersion(db: DbOrTx): Promise<string | nu
 /** Close the Update notice for `version`, on every device of the Admin. */
 export async function dismissUpdateNotice(db: Database, version: string): Promise<void> {
   await writeSetting(db, APP_SETTINGS_KEYS.updateDismissedVersion, version);
+}
+
+/**
+ * When the Update helper last reported; `null` before its first report. Only
+ * the helper writes it (`docker/update-helper.sh`).
+ */
+export async function getUpdateHelperSeenAt(db: DbOrTx): Promise<string | null> {
+  const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateHelperSeenAt);
+  return typeof stored === 'string' ? stored : null;
 }

@@ -58,6 +58,13 @@ export const APP_SETTINGS_KEYS = {
   updatePreference: 'updatePreference',
   /** The release the Admin closed the Update notice for (`X.Y.Z`), stored as the bare string. */
   updateDismissedVersion: 'updateDismissedVersion',
+  /**
+   * When the Update helper on the host last reported, as a bare UTC
+   * `YYYY-MM-DDTHH:MM:SSZ` string. Written once a minute by
+   * `docker/update-helper.sh` through the Compose Postgres container, so the
+   * key name and its format are part of that script too.
+   */
+  updateHelperSeenAt: 'updateHelperSeenAt',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

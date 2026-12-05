@@ -149,13 +149,19 @@ describe('installer: Tailscale mode (no --domain)', () => {
     const { code, output } = await box.run('--domain', 'music.example.com');
 
     expect(code, output).toBe(0);
-    expect((await box.calls()).filter((call) => /tailscale|sysctl|systemctl/.test(call))).toEqual(
-      [],
-    );
+    expect(
+      (await box.calls()).filter((call) => /tailscale|sysctl|tailnet-only/.test(call)),
+    ).toEqual([]);
     const env = await box.env();
     expect(env.COMPOSE_FILE).toBeUndefined();
     expect(env.TAILSCALE_IP).toBeUndefined();
-    await expect(stat(box.etcDir)).rejects.toThrow();
+    await expect(stat(join(box.etcDir, 'sysctl.d'))).rejects.toThrow();
+    await expect(
+      stat(join(box.etcDir, 'systemd', 'system', 'tailscaled.service.d')),
+    ).rejects.toThrow();
+    await expect(
+      stat(join(box.etcDir, 'systemd', 'system', 'liedmotif-tailnet-only.service')),
+    ).rejects.toThrow();
   });
 
   it('sets the machine up to bind the Tailscale address at any boot and keep the tailscaled socket across restarts', async () => {
@@ -253,8 +259,10 @@ esac
       expect(unit).toMatch(/^Type=oneshot$/m);
       expect(unit).toMatch(/^RemainAfterExit=yes$/m);
       expect(unit).toMatch(/^WantedBy=docker\.service$/m);
-      const systemctl = (await box.calls()).filter((call) => call.startsWith('sudo systemctl'));
-      expect(systemctl).toEqual([
+      const systemctl = (await box.calls()).filter(
+        (call) => call.startsWith('sudo systemctl') && !call.includes('update-helper'),
+      );
+      expect(systemctl.slice(0, 3)).toEqual([
         'sudo systemctl daemon-reload',
         'sudo systemctl enable liedmotif-tailnet-only.service',
         'sudo systemctl restart liedmotif-tailnet-only.service',

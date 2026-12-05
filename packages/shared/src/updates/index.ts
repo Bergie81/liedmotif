@@ -9,4 +9,5 @@ export {
   isUpdateDotShown,
   isUpdateNoticeShown,
   lastCheckFailed,
+  updateHelperState,
 } from './update-model';

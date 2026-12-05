@@ -1,13 +1,15 @@
 // In-app updates for the web process (server-only): Settings → Updates reads
-// the stored update check and preference, Check now asks GitHub and stores the
-// answer, the shell and start screen read the dot and the Update notice, and
-// the Admin closes the notice for a version.
+// the stored update check and preference and whether the Update helper
+// reports, Check now asks GitHub and stores the answer, the shell and start
+// screen read the dot and the Update notice, and the Admin closes the notice
+// for a version.
 
 import { cache } from 'react';
 import {
   dismissUpdateNotice,
   getDismissedUpdateVersion,
   getUpdateCheck,
+  getUpdateHelperSeenAt,
   getUpdatePreference,
   getUsageLimits,
   recordUpdateCheck,
@@ -20,16 +22,18 @@ import {
   lastCheckFailed,
   lookupNewestRelease,
   releaseNotesUrl,
+  updateHelperState,
   type UpdateCheck,
   type UpdatesOverview,
 } from '@liedmotif/shared';
 import { APP_VERSION } from './app-version';
 
 async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOverview> {
-  const [{ resetTimezone }, preference, dismissedVersion] = await Promise.all([
+  const [{ resetTimezone }, preference, dismissedVersion, helperSeenAt] = await Promise.all([
     getUsageLimits(db),
     getUpdatePreference(db),
     getDismissedUpdateVersion(db),
+    getUpdateHelperSeenAt(db),
   ]);
   return {
     runningVersion: APP_VERSION,
@@ -40,6 +44,8 @@ async function overviewOf(db: Database, check: UpdateCheck): Promise<UpdatesOver
     noticeShown: isUpdateNoticeShown(check.newestVersion, APP_VERSION, dismissedVersion),
     checkFailed: lastCheckFailed(check),
     releaseNotesUrl: check.newestVersion ? releaseNotesUrl(check.newestVersion) : null,
+    helper: updateHelperState(helperSeenAt, new Date()),
+    helperSeenAt,
   };
 }
 

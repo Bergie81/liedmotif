@@ -4,6 +4,7 @@ import {
   isUpdateDotShown,
   isUpdateNoticeShown,
   lastCheckFailed,
+  updateHelperState,
 } from './update-model';
 
 describe('isUpdateAvailable', () => {
@@ -119,5 +120,28 @@ describe('isUpdateDotShown', () => {
 
   it('never shows without an answer', () => {
     expect(isUpdateDotShown(null, '0.2.0')).toBe(false);
+  });
+});
+
+describe('updateHelperState', () => {
+  const now = new Date('2026-12-05T10:00:00Z');
+
+  it('is present when the helper reported within the last few minutes', () => {
+    expect(updateHelperState('2026-12-05T09:59:30Z', now)).toBe('present');
+    expect(updateHelperState('2026-12-05T09:56:00Z', now)).toBe('present');
+  });
+
+  it('is silent when the helper reported before, but not for a few minutes', () => {
+    expect(updateHelperState('2026-12-05T09:50:00Z', now)).toBe('silent');
+    expect(updateHelperState('2026-11-01T10:00:00Z', now)).toBe('silent');
+  });
+
+  it('is missing when no helper ever reported', () => {
+    expect(updateHelperState(null, now)).toBe('missing');
+    expect(updateHelperState('not a time', now)).toBe('missing');
+  });
+
+  it('counts a report a little ahead of this clock as present', () => {
+    expect(updateHelperState('2026-12-05T10:00:05Z', now)).toBe('present');
   });
 });

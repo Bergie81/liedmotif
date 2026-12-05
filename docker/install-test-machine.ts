@@ -17,13 +17,16 @@ import { onTestFinished } from 'vitest';
  * them. The stubbed `curl` also answers the public-IP lookup and the DNS-over-HTTPS lookup of
  * the domain's records, so the DNS check never goes to the network.
  *
- * The release tarball the stubbed `curl` serves carries the real `.env.example`
- * and `Caddyfile`, so the generated `.env` and the installed `Caddyfile` are
- * proven against the files that actually ship.
+ * The release tarball the stubbed `curl` serves carries the real `.env.example`,
+ * `Caddyfile` and `docker/update-helper.sh`, so the generated `.env` and the
+ * installed files are proven against the files that actually ship. A machine
+ * runs systemd unless told otherwise: its stand-in for `/run` holds
+ * `systemd/system`, as a booted systemd's does.
  */
 const INSTALL_SCRIPT = fileURLToPath(new URL('./install.sh', import.meta.url));
 export const ENV_EXAMPLE = fileURLToPath(new URL('../.env.example', import.meta.url));
 export const CADDYFILE = fileURLToPath(new URL('../Caddyfile', import.meta.url));
+export const UPDATE_HELPER = fileURLToPath(new URL('./update-helper.sh', import.meta.url));
 
 const LATEST_TAG = 'v9.9.9';
 
@@ -108,6 +111,8 @@ export interface MachineOptions {
   autoUpgrades?: string;
   /** Install from `checkout` (`LIEDMOTIF_SOURCE_DIR`) instead of a release download. */
   fromCheckout?: boolean;
+  /** Whether systemd runs this machine. */
+  systemd?: boolean;
 }
 
 export interface Machine {
@@ -129,6 +134,8 @@ export interface Machine {
   setHealthy: (healthy: boolean) => Promise<void>;
   /** Makes every `docker` call whose arguments contain `args` fail. */
   failDocker: (args: string) => Promise<void>;
+  /** Makes every `systemctl` call whose arguments contain `args` fail. */
+  failSystemctl: (args: string) => Promise<void>;
   healDocker: () => Promise<void>;
   /** Gives this machine another name and address on the tailnet. */
   moveOnTailnet: (name: string, ip: string) => Promise<void>;
@@ -169,6 +176,7 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
     debian = false,
     autoUpgrades,
     fromCheckout = false,
+    systemd = true,
   } = options;
 
   const root = await mkdtemp(join(tmpdir(), 'liedmotif-install-'));
@@ -177,14 +185,17 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
   const release = join(root, 'release', 'liedmotif-9.9.9');
   const installDir = join(root, 'opt', 'liedmotif');
   const etcDir = join(root, 'etc');
+  const runDir = join(root, 'run');
   await mkdir(bin);
-  await mkdir(release, { recursive: true });
+  await mkdir(join(release, 'docker'), { recursive: true });
+  if (systemd) await mkdir(join(runDir, 'systemd', 'system'), { recursive: true });
 
   const callsFile = join(root, 'calls');
   const imageVersionsFile = join(root, 'image-versions');
   const dockerInstalled = join(root, 'docker-installed');
   const healthyFile = join(root, 'healthy');
   const dockerFails = join(root, 'docker-fails');
+  const systemctlFails = join(root, 'systemctl-fails');
   const tailscaleInstalled = join(root, 'tailscale-installed');
   const tailscaleLoggedIn = join(root, 'tailscale-logged-in');
   const tailscaleUpFails = join(root, 'tailscale-up-fails');
@@ -203,6 +214,7 @@ export async function machine(options: MachineOptions = {}): Promise<Machine> {
 
   await copyFile(ENV_EXAMPLE, join(release, '.env.example'));
   await copyFile(CADDYFILE, join(release, 'Caddyfile'));
+  await copyFile(UPDATE_HELPER, join(release, 'docker', 'update-helper.sh'));
   await writeFile(join(release, 'docker-compose.yml'), 'name: liedmotif\n');
   await execFileAsync('tar', ['-czf', tarball, '-C', join(root, 'release'), 'liedmotif-9.9.9']);
   if (docker) await writeFile(dockerInstalled, '');
@@ -357,7 +369,11 @@ EOF
 esac`,
     'apt-get': `echo "apt-get $*" >>'${callsFile}'`,
     sysctl: `echo "sysctl $*" >>'${callsFile}'`,
-    systemctl: `echo "systemctl $*" >>'${callsFile}'`,
+    systemctl: `echo "systemctl $*" >>'${callsFile}'
+if [ -f '${systemctlFails}' ] && printf '%s\\n' "$*" | grep -qF -f '${systemctlFails}'; then
+  echo "Failed to $1 $2: simulated failure" >&2
+  exit 1
+fi`,
     curl: `echo "curl $*" >>'${callsFile}'
 out=''
 url=''
@@ -421,6 +437,7 @@ esac`,
     PATH: `${bin}:${process.env.PATH ?? ''}`,
     TMPDIR: root,
     LIEDMOTIF_ETC: etcDir,
+    LIEDMOTIF_RUN: runDir,
     LIEDMOTIF_HEALTH_TIMEOUT: '0',
     LIEDMOTIF_HEALTH_INTERVAL: '0',
     ...(fromCheckout ? { LIEDMOTIF_SOURCE_DIR: release } : {}),
@@ -442,6 +459,7 @@ esac`,
       (await readFile(imageVersionsFile, 'utf8').catch(() => '')).split('\n').filter(Boolean),
     setHealthy: (value) => (value ? writeFile(healthyFile, '') : rm(healthyFile, { force: true })),
     failDocker: (args) => writeFile(dockerFails, `${args}\n`),
+    failSystemctl: (args) => writeFile(systemctlFails, `${args}\n`),
     healDocker: () => rm(dockerFails, { force: true }),
     moveOnTailnet: async (name, ip) => {
       await writeFile(tailscaleName, name);

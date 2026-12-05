@@ -25,6 +25,7 @@ export {
   getUnitCosts,
   getUpdateCheck,
   getUpdatePreference,
+  getUpdateHelperSeenAt,
   upsertInstanceSettings,
   markSetupComplete,
   getUsageLimits,

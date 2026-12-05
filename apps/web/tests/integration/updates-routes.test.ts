@@ -124,6 +124,8 @@ describe.skipIf(skip)('GET /api/settings/updates', () => {
       noticeShown: false,
       checkFailed: false,
       releaseNotesUrl: null,
+      helper: 'missing',
+      helperSeenAt: null,
     });
   });
 });

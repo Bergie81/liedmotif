@@ -1,7 +1,7 @@
 // The update model: pure answers about the stored update check, so every reader
 // answers "is an update available?" the same way.
 
-import type { UpdateCheck } from '../contracts/updates';
+import type { UpdateCheck, UpdateHelperState } from '../contracts/updates';
 
 /** A finished release: plain `X.Y.Z`, optionally tag-style with a leading `v`. */
 const RELEASE_VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -69,4 +69,17 @@ export function isUpdateDotShown(newest: string | null, running: string): boolea
 export function lastCheckFailed(check: UpdateCheck): boolean {
   if (!check.failedAt) return false;
   return !check.checkedAt || Date.parse(check.failedAt) >= Date.parse(check.checkedAt);
+}
+
+/**
+ * How long the Update helper may stay quiet and still count as present. Its
+ * timer runs it once a minute, so a few missed reports mean it stopped.
+ */
+const HELPER_SILENT_AFTER_MS = 5 * 60_000;
+
+/** The Update helper's state from its last report; `missing` before the first. */
+export function updateHelperState(seenAt: string | null, now: Date): UpdateHelperState {
+  const seen = seenAt === null ? Number.NaN : Date.parse(seenAt);
+  if (Number.isNaN(seen)) return 'missing';
+  return now.getTime() - seen <= HELPER_SILENT_AFTER_MS ? 'present' : 'silent';
 }

@@ -1,7 +1,8 @@
 'use client';
 
 // Settings → Updates, the live part: the running and the newest version, Check
-// now, the update preference, and how to update once a newer release is out.
+// now, the update preference, whether the Update helper on the server reports,
+// and how to update once a newer release is out.
 // Whether the Instance is up to date, or could not check, is a state on the
 // page; what one press of Check now found, or a saved preference, is a toast.
 
@@ -88,6 +89,26 @@ function statusSummary(overview: UpdatesOverview): { status: SettingsStatus; det
   };
 }
 
+function helperSummary(overview: UpdatesOverview): { status: SettingsStatus; detail: string } {
+  if (overview.helper === 'present') {
+    return {
+      status: { label: 'Reporting', tone: 'ok' },
+      detail: 'It runs on the server and reports every minute.',
+    };
+  }
+  if (overview.helper === 'silent' && overview.helperSeenAt) {
+    return {
+      status: { label: 'Not reporting', tone: 'warn' },
+      detail: `It last reported on ${formatBackupTime(overview.helperSeenAt, overview.timezone)}. Until it reports again, updates run with the installer command.`,
+    };
+  }
+  return {
+    status: { label: 'Not installed', tone: 'muted' },
+    detail:
+      'The installer sets it up on a server with systemd, and an existing install gets it the next time the installer command runs. Until then, updates run with the installer command.',
+  };
+}
+
 function Command({ label, children }: { label: string; children: string }) {
   return (
     <div className="border-b border-line py-3 last:border-b-0">
@@ -152,6 +173,7 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
 
   const { check, timezone } = overview;
   const summary = statusSummary(overview);
+  const helper = helperSummary(overview);
   const preferenceHint = PREFERENCE_CHOICES.find(
     (choice) => choice.value === overview.preference,
   )?.hint;
@@ -233,6 +255,18 @@ export function UpdatesPanel({ initial }: { initial: UpdatesOverview }) {
                 <p className="mt-2 text-[12.5px] text-dim">{preferenceHint}</p>
               ) : null}
             </div>
+          </SettingsCard>
+        </SettingsSection>
+
+        <SettingsSection title="Update Helper">
+          <SettingsCard>
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <span className="text-[15px] font-semibold">Update helper</span>
+              <SettingsStatusBadge status={helper.status} />
+            </div>
+            <p suppressHydrationWarning className="mb-2 text-[12.5px] text-dim">
+              {helper.detail}
+            </p>
           </SettingsCard>
         </SettingsSection>
 

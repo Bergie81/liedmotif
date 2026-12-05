@@ -25,6 +25,9 @@
 #   LIEDMOTIF_HEALTH_TIMEOUT   seconds to wait for the app to answer (default 300)
 #   LIEDMOTIF_HEALTH_INTERVAL  seconds between health checks (default 5)
 #   LIEDMOTIF_ETC              where system settings are written (default /etc)
+#   LIEDMOTIF_RUN              where the running system's state is read
+#                             (default /run): systemd runs this machine when it
+#                             holds systemd/system
 #   LIEDMOTIF_SKIP_DNS_CHECK   1: install --domain without checking that it
 #                             points here (a domain behind a proxy, a floating IP)
 #   LIEDMOTIF_SOURCE_DIR       a Liedmotif checkout to install instead of a
@@ -41,6 +44,7 @@ REPO=bergie81/liedmotif
 INSTALLER_URL="https://github.com/$REPO/releases/latest/download/install.sh"
 DEFAULT_DIR=/opt/liedmotif
 ETC=${LIEDMOTIF_ETC:-/etc}
+RUN=${LIEDMOTIF_RUN:-/run}
 HEALTH_TIMEOUT=${LIEDMOTIF_HEALTH_TIMEOUT:-300}
 HEALTH_INTERVAL=${LIEDMOTIF_HEALTH_INTERVAL:-5}
 SKIP_DNS_CHECK=${LIEDMOTIF_SKIP_DNS_CHECK:-}
@@ -48,6 +52,7 @@ SOURCE_DIR=${LIEDMOTIF_SOURCE_DIR:-}
 
 TAILSCALE_COMPOSE_FILE=docker-compose.yml:docker-compose.tailscale.yml
 TAILNET_ONLY_UNIT=liedmotif-tailnet-only.service
+UPDATE_HELPER_UNIT=liedmotif-update-helper
 TS_HTTPS_HELP='in the Tailscale admin console, open DNS (https://console.tailscale.com/admin/dns), turn on MagicDNS, then under HTTPS Certificates select Enable HTTPS'
 
 DOMAIN=''
@@ -814,6 +819,56 @@ verify() {
   done
 }
 
+# The Update helper: docker/update-helper.sh, which every release carries,
+# run as root once a minute by a systemd timer. It reaches the app only through
+# the database, in the Compose Postgres container. Every run rewrites both units
+# and restarts the timer alone: a timer restart leaves a helper run in progress
+# alone, and the run may be the one that started this installer. A oneshot
+# service is never started again while it runs, so runs never overlap, and it
+# has no start timeout, so a slow pull or worker drain is never cut short. The
+# app is already running here, so a failure only warns.
+install_update_helper() {
+  if [ -n "$SOURCE_DIR" ]; then
+    step "Skipping the update helper: an install from a source checkout updates with its own commands"
+    return 0
+  fi
+  if [ ! -d "$RUN/systemd/system" ]; then
+    step "Skipping the update helper: this machine does not run systemd, so updates run with the installer command"
+    return 0
+  fi
+  step "Setting up the update helper"
+  {
+    printf '%s\n' \
+      '# Written by the Liedmotif installer (docker/install.sh): the update helper,' \
+      '# run once a minute by its timer.' \
+      '[Unit]' \
+      'Description=Liedmotif update helper' \
+      'After=docker.service' \
+      '' \
+      '[Service]' \
+      'Type=oneshot' \
+      'TimeoutStartSec=infinity'
+    printf 'ExecStart=/bin/bash "%s"\n' "$DIR/docker/update-helper.sh"
+  } | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.service"
+  printf '%s\n' \
+    '# Written by the Liedmotif installer (docker/install.sh).' \
+    '[Unit]' \
+    'Description=Run the Liedmotif update helper once a minute' \
+    '' \
+    '[Timer]' \
+    'OnCalendar=minutely' \
+    '' \
+    '[Install]' \
+    'WantedBy=timers.target' | write_system_file "$ETC/systemd/system/$UPDATE_HELPER_UNIT.timer"
+  {
+    as_root systemctl daemon-reload &&
+      as_root systemctl enable "$UPDATE_HELPER_UNIT.timer" &&
+      as_root systemctl restart "$UPDATE_HELPER_UNIT.timer"
+  } </dev/null ||
+    warn "could not turn on the update helper (systemd's message is above), so updates run with the installer command." \
+      "Look at 'sudo systemctl status $UPDATE_HELPER_UNIT.timer'; the next installer run tries again."
+}
+
 # The command to run again later: this install's flags, minus a pinned version.
 rerun_command() {
   local flags=''
@@ -873,6 +928,7 @@ main() {
   write_env
   start_stack
   verify
+  install_update_helper
   finish
 }
 

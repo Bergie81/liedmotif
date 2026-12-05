@@ -31,6 +31,8 @@ function overview(patch: Partial<UpdatesOverview> = {}): UpdatesOverview {
     noticeShown: false,
     checkFailed: false,
     releaseNotesUrl: null,
+    helper: 'missing',
+    helperSeenAt: null,
     ...patch,
   };
 }
@@ -185,4 +187,28 @@ it('keeps a preference saved while Check now was still waiting for GitHub', asyn
     ),
   );
   expect(choice('Off').getAttribute('aria-pressed')).toBe('true');
+});
+
+it('says whether the update helper reports, and that updates run with the command when it does not', () => {
+  const { unmount } = render(h(UpdatesPanel, { initial: overview() }));
+  expect(screen.getByText(/not installed/i)).toBeTruthy();
+  expect(screen.getByText(/updates run with the installer command/i)).toBeTruthy();
+  unmount();
+
+  render(
+    h(UpdatesPanel, {
+      initial: overview({ helper: 'silent', helperSeenAt: '2026-12-05T08:00:00Z' }),
+    }),
+  );
+  expect(screen.getByText(/not reporting/i)).toBeTruthy();
+  expect(screen.getByText(/5 Dec 2026, 08:00/)).toBeTruthy();
+  cleanup();
+
+  render(
+    h(UpdatesPanel, {
+      initial: overview({ helper: 'present', helperSeenAt: '2026-12-05T08:00:00Z' }),
+    }),
+  );
+  expect(screen.getByText(/^reporting$/i)).toBeTruthy();
+  expect(screen.queryByText(/updates run with the installer command/i)).toBeNull();
 });

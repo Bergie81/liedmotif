@@ -41,6 +41,7 @@ const SHARED_STATE_FILES = [
   'apps/worker/src/analysis-polling-slo.test.ts',
   'apps/web/tests/integration/**/*.test.ts',
   'docker/backup-due.test.ts',
+  'docker/update-helper.test.ts',
   'packages/storage/src/s3.test.ts',
   'packages/providers/src/email/smtp.test.ts',
 ];

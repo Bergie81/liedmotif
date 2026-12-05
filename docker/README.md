@@ -54,6 +54,34 @@ for a person fails instead, with the usual error, before the app is stopped or
 at `tailscale up`, and a non-root user whose `sudo` wants a password fails
 rather than prompting (`sudo -n`).
 
+### Update Helper
+
+Web and worker have no access to Docker, on purpose, so the app cannot update
+its own install. The **update helper** does it on the host:
+`docker/update-helper.sh` from the install folder, run as root once a minute
+by two units the installer writes on every run of a release install, on a
+machine that runs systemd (`/run/systemd/system` exists):
+
+- `/etc/systemd/system/liedmotif-update-helper.service`: `Type=oneshot` with
+  `TimeoutStartSec=infinity`. systemd never starts a oneshot service again
+  while it runs, so runs never overlap, and a slow run is never cut short.
+- `/etc/systemd/system/liedmotif-update-helper.timer`: `OnCalendar=minutely`,
+  enabled and restarted by every installer run. Restarting the timer leaves a
+  helper run in progress alone; the installer never restarts the service.
+
+Each run reports that the helper is alive: it writes the time to the
+`updateHelperSeenAt` key in `app_settings`, through
+`docker compose exec -T postgres psql` as the Postgres container's own user
+over its local socket. So the helper needs no port, password or mount of its
+own. Settings → Updates shows the helper as present when it reported within
+the last 5 minutes, and otherwise as not reporting or not installed. Its
+output goes to the journal: `journalctl -u liedmotif-update-helper`.
+
+The installer skips the helper, in one printed line, on a machine without
+systemd and for an install from a source checkout (`LIEDMOTIF_SOURCE_DIR`).
+When the timer cannot be turned on, it only warns: the app is already running
+by then. An existing install gets the helper the next time the installer runs.
+
 ### Tailscale Mode
 
 What it means for users is on the website:

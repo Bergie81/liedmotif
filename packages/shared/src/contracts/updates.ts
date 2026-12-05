@@ -1,7 +1,8 @@
 // In-app updates: the Admin's update preference, what the Instance last
 // learned about the newest Liedmotif release (`updateCheck` in `app_settings`),
-// and the release the Admin closed the Update notice for
-// (`updateDismissedVersion`). Whether an update is available is never stored:
+// the release the Admin closed the Update notice for
+// (`updateDismissedVersion`), and when the Update helper on the host last
+// reported (`updateHelperSeenAt`). Whether an update is available is never stored:
 // it is computed at read time against the running version
 // (`isUpdateAvailable`), so it turns false by itself once the Instance runs the
 // newest release.
@@ -26,6 +27,16 @@ export const DEFAULT_UPDATE_CHECK: UpdateCheck = {
   checkedAt: null,
   failedAt: null,
 };
+
+/**
+ * The Update helper on the host, read from its last report
+ * (`updateHelperSeenAt`, which it writes once a minute):
+ * - `present`: it reported within the last few minutes.
+ * - `silent`: it reported before, but not lately: its timer stopped, or the
+ *   host is busy.
+ * - `missing`: it never reported; no installer set it up on this host.
+ */
+export type UpdateHelperState = 'present' | 'silent' | 'missing';
 
 /**
  * The Admin's update preference, stored under `updatePreference`:
@@ -65,4 +76,7 @@ export interface UpdatesOverview {
   checkFailed: boolean;
   /** The newest release's page on GitHub; null before the first good answer. */
   releaseNotesUrl: string | null;
+  helper: UpdateHelperState;
+  /** When the Update helper last reported; null before its first report. */
+  helperSeenAt: string | null;
 }
