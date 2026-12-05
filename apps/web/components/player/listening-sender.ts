@@ -2,9 +2,12 @@
 //
 // Surfaces report each Track they play and the server alone decides ownership,
 // so a mixed Playlist or a Visitor's Lounge playback needs no client-side rule.
-// A Track refused as not the listener's own stays refused for the page's life:
-// ownership does not change under a playing Track, and repeating the question
-// every few seconds would only be noise.
+// A play refused as not the listener's own stays silent for the rest of that
+// play: ownership does not change under a playing Track, and repeating the
+// question every few seconds would only be noise. Each new play asks once
+// again, because every report, refused or not, tells the server somebody is
+// listening, which an automatic update waits on; a looped Lounge Playlist
+// must keep saying so.
 
 import { reportListening } from '@/lib/http/api-client';
 import { makeUuid } from '@/lib/uuid';
@@ -17,10 +20,10 @@ export function createListeningSender(
 ): (report: ListeningReport) => void {
   const refused = new Set<string>();
   return (report) => {
-    if (refused.has(report.trackId)) return;
+    if (refused.has(report.occurrenceId)) return;
     post(report).then(
       (result) => {
-        if (!result.ok && result.error.code === 'not_found') refused.add(report.trackId);
+        if (!result.ok && result.error.code === 'not_found') refused.add(report.occurrenceId);
       },
       // Best-effort by contract.
       () => {},

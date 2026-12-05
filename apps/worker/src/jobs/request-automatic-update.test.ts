@@ -7,6 +7,7 @@ import {
   getUpdateRequest,
   recordUpdateCheck,
   setUpdatePreference,
+  stampPlayback,
   updateUsageLimits,
 } from '@liedmotif/db';
 import {
@@ -36,11 +37,7 @@ describeIfDb('request-automatic-update', () => {
     await ctx?.pool.end();
   });
   beforeEach(async () => {
-    await truncateTables(ctx.pool, [
-      'app_settings',
-      'listening_occurrences',
-      ...GENERATION_FIXTURE_TABLES,
-    ]);
+    await truncateTables(ctx.pool, ['app_settings', ...GENERATION_FIXTURE_TABLES]);
     await everyConditionHolds();
   });
 
@@ -74,14 +71,9 @@ describeIfDb('request-automatic-update', () => {
     await helperReportsAt(NIGHT);
   }
 
-  async function trackPlayedAt(at: Date) {
-    const owner = await createUser(ctx.db);
-    await ctx.pool.query(
-      `insert into listening_occurrences
-         (owner_user_id, occurrence_id, analytics_track_id, surface, started_at, last_listened_at)
-       values ($1, gen_random_uuid(), gen_random_uuid(), 'playlist', $2, $2)`,
-      [owner, at.toISOString()],
-    );
+  /** What the listening report route stamps on every report, whoever owns the Track. */
+  function trackPlayedAt(at: Date) {
+    return stampPlayback(ctx.db, at);
   }
 
   async function generationInFlight() {

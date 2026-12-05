@@ -79,6 +79,13 @@ export const APP_SETTINGS_KEYS = {
    * one, again.
    */
   updateAutomaticVersion: 'updateAutomaticVersion',
+  /**
+   * When anybody last played a Track on this Instance, as a bare ISO string:
+   * no user, no Track. Stamped by every listening report, including the ones
+   * refused because the listener does not own the Track (Lounge and Shared
+   * plays), so an automatic update can wait for every listener.
+   */
+  lastPlaybackAt: 'lastPlaybackAt',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTINGS_KEYS)[keyof typeof APP_SETTINGS_KEYS];

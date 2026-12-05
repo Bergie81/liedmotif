@@ -9,7 +9,8 @@
 // from), `updateCheck` (the last check for a new release), `updatePreference`,
 // `updateDismissedVersion`, `updateHelperSeenAt`, `updateRequest` /
 // `updateAttempt` / `updateAutomaticVersion` (updates through the Update
-// helper), and `instanceAlerts`. Defaults are merged on read. Writes patch the
+// helper), `lastPlaybackAt` (when anybody last played a Track), and
+// `instanceAlerts`. Defaults are merged on read. Writes patch the
 // stored jsonb rather than restating it, except the ones that replace a whole
 // value: `backupRequest`, `updateRequest`, and `instanceAlerts`, where a
 // recovery removes keys a patch could not.
@@ -309,4 +310,33 @@ export async function getUpdateAttempt(db: DbOrTx): Promise<UpdateAttempt | null
     await readSetting<unknown>(db, APP_SETTINGS_KEYS.updateAttempt),
   );
   return parsed.success ? parsed.data : null;
+}
+
+/** Stamps closer together than this keep the earlier time: well inside the automatic-update quiet window. */
+const PLAYBACK_STAMP_INTERVAL_MS = 60_000;
+
+/**
+ * Record that somebody is playing a Track right now. One conditional upsert:
+ * the row only moves once its last stamp is a minute old, so a busy player
+ * writes about once a minute, not once per report.
+ */
+export async function stampPlayback(db: DbOrTx, at: Date = new Date()): Promise<void> {
+  const value = at.toISOString();
+  const staleBefore = new Date(at.getTime() - PLAYBACK_STAMP_INTERVAL_MS);
+  await db
+    .insert(appSettings)
+    .values({ key: APP_SETTINGS_KEYS.lastPlaybackAt, value, updatedAt: at })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value, updatedAt: at },
+      setWhere: sql`${appSettings.updatedAt} <= ${staleBefore}`,
+    });
+}
+
+/** When anybody last played a Track; `null` before the first play. */
+export async function getLastPlaybackAt(db: DbOrTx): Promise<Date | null> {
+  const stored = await readSetting<unknown>(db, APP_SETTINGS_KEYS.lastPlaybackAt);
+  if (typeof stored !== 'string') return null;
+  const at = new Date(stored);
+  return Number.isNaN(at.getTime()) ? null : at;
 }

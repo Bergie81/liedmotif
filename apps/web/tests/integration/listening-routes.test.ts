@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listeningStatsResponseSchema } from '@liedmotif/shared';
-import { getPersonalization } from '@liedmotif/db';
+import { getLastPlaybackAt, getPersonalization, stampPlayback } from '@liedmotif/db';
 import {
   connectTestDb,
+  createUser,
   GENERATION_FIXTURE_TABLES,
   seedReadyTrack,
   TEST_DATABASE_URL,
@@ -15,6 +16,17 @@ import {
 
 const holder = vi.hoisted(() => ({ db: null as unknown, ownerUserId: null as string | null }));
 vi.mock('@/lib/db', () => ({ getDb: () => holder.db }));
+const stampFails = vi.hoisted(() => ({ next: false }));
+vi.mock('@liedmotif/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@liedmotif/db')>();
+  return {
+    ...actual,
+    stampPlayback: async (...args: Parameters<typeof actual.stampPlayback>) => {
+      if (stampFails.next) throw new Error('stamp failed');
+      return actual.stampPlayback(...args);
+    },
+  };
+});
 vi.mock('@/lib/auth/session', () => ({
   getAdminSession: async () => (holder.ownerUserId ? { user: { id: holder.ownerUserId } } : null),
   getAppSession: async () => (holder.ownerUserId ? { user: { id: holder.ownerUserId } } : null),
@@ -77,9 +89,11 @@ beforeEach(async () => {
     'listening_occurrences',
     'listening_preferences',
     'user_settings',
+    'app_settings',
     ...GENERATION_FIXTURE_TABLES,
   ]);
   holder.ownerUserId = null;
+  stampFails.next = false;
 });
 
 describe.skipIf(skip)('listening routes', () => {
@@ -133,9 +147,8 @@ describe.skipIf(skip)('listening routes', () => {
   });
 
   it("records nothing for either party when a Visitor plays an owner's Lounge Playlist", async () => {
-    const visitor = await seedReadyTrack(testDb.db);
     const owner = await seedReadyTrack(testDb.db);
-    holder.ownerUserId = visitor.ownerUserId;
+    holder.ownerUserId = await createUser(testDb.db);
 
     const response = await report(
       json('/api/listening/report', {
@@ -148,6 +161,44 @@ describe.skipIf(skip)('listening routes', () => {
     expect((await readStats('all')).listenedMs).toBe(0);
     holder.ownerUserId = owner.ownerUserId;
     expect((await readStats('all')).listenedMs).toBe(0);
+  });
+
+  it("stamps the Instance's last playback even for a report refused as not owned", async () => {
+    const owner = await seedReadyTrack(testDb.db);
+    holder.ownerUserId = await createUser(testDb.db);
+    const before = Date.now();
+
+    const response = await report(
+      json('/api/listening/report', { ...reportBody(owner), sessionId: null, surface: 'playlist' }),
+    );
+
+    expect(response.status).toBe(404);
+    expect((await getLastPlaybackAt(testDb.db))!.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('moves a playback stamp a minute old, and keeps a newer one', async () => {
+    const seeded = await seedReadyTrack(testDb.db);
+    holder.ownerUserId = seeded.ownerUserId;
+    const old = new Date(Date.now() - 2 * 60_000);
+    await stampPlayback(testDb.db, old);
+
+    await report(json('/api/listening/report', reportBody(seeded)));
+    const moved = await getLastPlaybackAt(testDb.db);
+    expect(moved!.getTime()).toBeGreaterThan(old.getTime());
+
+    await report(json('/api/listening/report', reportBody(seeded)));
+    expect(await getLastPlaybackAt(testDb.db)).toEqual(moved);
+  });
+
+  it('answers a report the same when the playback stamp fails', async () => {
+    const seeded = await seedReadyTrack(testDb.db);
+    holder.ownerUserId = seeded.ownerUserId;
+    stampFails.next = true;
+
+    const response = await report(json('/api/listening/report', reportBody(seeded)));
+
+    expect(response.status).toBe(200);
+    expect((await readStats()).qualifyingPlays).toBe(1);
   });
 
   it('rejects client-supplied musical attributes instead of trusting them', async () => {
