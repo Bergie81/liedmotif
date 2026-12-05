@@ -126,9 +126,9 @@ export async function POST(request: Request) {
   // which must not be cloned — `nameSeededSnapshot` names the new session fresh
   // (one LLM call when configured, the source's names passed as taken; the
   // owner's listener profile is applied inside unless the request runs without
-  // it), deterministic composition when
-  // not. The stored snapshot keeps every music field but the language — only
-  // the naming, the lyric notes and, with a context, the activity are replaced.
+  // it), deterministic composition when not. The stored snapshot keeps every
+  // music field but the language — only the naming, the lyric notes and, with a
+  // context, the activity are replaced.
   // Without a context or pick the call is cosmetic and never fails; with one it
   // is required, and its failure is a retryable error before any row or spend.
   const [named, coverArtSettings, coverImageId, resolvedDurationMinutes] = await Promise.all([

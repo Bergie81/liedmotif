@@ -451,18 +451,37 @@ export function stripPersonalIngredients(seed: StyleSnapshot): StyleSnapshot {
 type SeededNaming = { snapshot: SessionStyleSnapshot; includesListener: boolean } & CoverDirection;
 
 /**
- * The naming a seed without a context gets: cosmetic, with the owner's listener
- * context, and deterministic when no text LLM answers. It reads nothing that
- * could place the listener in a scene.
+ * What a seeded naming call may know about the listener. With a context the
+ * listener and People reach it as they reach a Start Session expansion of the
+ * same words, with the seed's vocal mode as the vocal pick; without one, the
+ * owner's profile. Without the profile, only the People a context names.
  */
-async function plainSeededNaming(
+async function seededListener(
   db: Database,
   ownerUserId: string,
+  { context, skipProfile }: SeededRewrite,
+  vocal: SessionStyleSnapshot['vocalMode'],
+): Promise<ListenerContext | null> {
+  if (context) {
+    return listenerContextForIntent(
+      db,
+      ownerUserId,
+      { mode: 'prompt', prompt: context, vocal },
+      { skipProfile },
+    );
+  }
+  return skipProfile ? null : getListenerContext(db, ownerUserId);
+}
+
+/**
+ * The naming a seed without a context gets: cosmetic, and deterministic when no
+ * text LLM answers. It reads nothing that could place the listener in a scene.
+ */
+async function plainSeededNaming(
+  listener: ListenerContext | null,
   snapshot: SessionStyleSnapshot,
   avoidTitles: string[],
-  skipProfile: boolean,
 ): Promise<SeededNaming> {
-  const listener = skipProfile ? null : await getListenerContext(db, ownerUserId);
   const named = await withCreativeNaming(null, snapshot, NO_COVER_DIRECTION, listener, {
     avoidTitles,
   });
@@ -487,29 +506,16 @@ export interface SeededRewrite {
  * A pick alone rewrites the seed's names and lyric notes in that language. The
  * new lyric notes replace the seed's, and the language becomes the pick, else on
  * Auto Detect the context's language as the call read it, else the seed's: the
- * one music field this may change. With a context the listener and People reach
- * the call as they reach a Start Session expansion of the same words, with the
- * seed's vocal mode as the vocal pick. Throws `ProviderError` when there is no
+ * one music field this may change. Throws `ProviderError` when there is no
  * usable Name and title pool, or a vocal seed gets no lyric notes it needs, so
  * no Session ignores what was asked.
  */
 async function rewrittenNaming(
-  db: Database,
-  ownerUserId: string,
-  { context, language, skipProfile = false }: SeededRewrite,
+  { context, language, skipProfile }: SeededRewrite,
+  listener: ListenerContext | null,
   snapshot: SessionStyleSnapshot,
   avoidTitles: string[],
 ): Promise<SeededNaming> {
-  const listener = context
-    ? await listenerContextForIntent(
-        db,
-        ownerUserId,
-        { mode: 'prompt', prompt: context, vocal: snapshot.vocalMode },
-        { skipProfile },
-      )
-    : skipProfile
-      ? null
-      : await getListenerContext(db, ownerUserId);
   const llm = await getLlmProvider();
   if (!llm) throw new ProviderConfigError('More Like This with a context needs a text AI.');
   const naming = await llm.createSessionMetadata({
@@ -592,9 +598,10 @@ export async function nameSeededSnapshot(
   const avoidTitles = [parsed.data.title, ...parsed.data.trackTitles].filter(
     (title) => title.trim().length > 0,
   );
+  const listener = await seededListener(db, ownerUserId, rewrite, unnamed.vocalMode);
   const named = rewrites
-    ? await rewrittenNaming(db, ownerUserId, rewrite, unnamed, avoidTitles)
-    : await plainSeededNaming(db, ownerUserId, unnamed, avoidTitles, rewrite.skipProfile === true);
+    ? await rewrittenNaming(rewrite, listener, unnamed, avoidTitles)
+    : await plainSeededNaming(listener, unnamed, avoidTitles);
   return {
     snapshot: {
       ...source,
