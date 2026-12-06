@@ -434,13 +434,13 @@ export function expectKeepAlive(player: ScriptedPlayer): void {
   if (player.api().status !== 'playing') return;
   const { a, b } = player.decks;
   const alive = [a, b].some((deck) => deck.playing && !deck.el.muted);
-  const describe = (name: string, deck: ScriptedDeck) =>
+  const describeDeck = (name: string, deck: ScriptedDeck) =>
     `${name}: ${deck.trackId ?? 'unloaded'}, ${deck.playing ? 'playing' : 'paused'}${
       deck.el.muted ? ', muted' : ''
     }`;
   expect(
     alive,
-    `no deck plays while the Player plays (${describe('a', a)}; ${describe('b', b)})`,
+    `no deck plays while the Player plays (${describeDeck('a', a)}; ${describeDeck('b', b)})`,
   ).toBe(true);
 }
 

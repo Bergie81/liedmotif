@@ -181,7 +181,9 @@ export class DeckRig {
       // A retiring deck is silenced by its graph gain (the hard cut's), or by
       // its element volume without a graph — never `muted`: a phone does not
       // count muted media as playing.
-      if (el) el.volume = graphApplied ? 1 : deck === this.retiring ? 0 : volume;
+      if (!el) continue;
+      if (graphApplied) el.volume = 1;
+      else el.volume = deck === this.retiring ? 0 : volume;
     }
   }
 

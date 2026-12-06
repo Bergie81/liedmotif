@@ -111,16 +111,7 @@ describe('a Skip', () => {
     const { a, b } = player.decks;
 
     await player.step(() => player.api().skip());
-    expect(b.trackId).toBe('t2');
-    expect(b.starting).toBe(true);
-    expect(a.playing).toBe(true);
-    expect(graph.gain(a.el)).toBe(0);
-    expect(player.api().currentTrack?.trackId).toBe('t2');
-
-    await player.step(() => b.start());
-    expect(a.playing).toBe(false);
-    expect(a.trackId).toBeNull();
-    expect(graph.gain(b.el)).toBeGreaterThan(0);
+    expect(await expectHandOver(player, a, 't2')).toBe(b);
   });
 
   it('silences the outgoing deck with a ramp of a few milliseconds, and it stays silent', async () => {
