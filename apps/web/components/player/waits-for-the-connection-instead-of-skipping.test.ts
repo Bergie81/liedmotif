@@ -69,7 +69,12 @@ vi.mock('./use-session-queue', () => ({
 }));
 
 // The server's health endpoint: answers unless the server is out of reach.
+// `healthStatus` is the status it answers with; `healthHangs` holds the probe
+// open until it is aborted; `healthGate` holds its answer until released.
 let serverReachable = true;
+let healthStatus = 200;
+let healthHangs = false;
+let healthGate: Promise<void> | null = null;
 const healthProbes = vi.fn();
 
 interface Deck {
@@ -97,9 +102,11 @@ function script(el: HTMLAudioElement): Deck {
     fail() {
       errorValue = { code: 2 };
       paused = true;
-      el.dispatchEvent(new Event('error'));
-      pending?.reject(new DOMException('no supported source', 'NotSupportedError'));
+      // The failed load's own play(): one the error handler starts is the next rung's.
+      const failed = pending;
       pending = null;
+      el.dispatchEvent(new Event('error'));
+      failed?.reject(new DOMException('no supported source', 'NotSupportedError'));
     },
     ended() {
       paused = true;
@@ -120,13 +127,15 @@ function script(el: HTMLAudioElement): Deck {
   el.pause = () => {
     paused = true;
   };
+  // A new load starts the element over, at 0, as a browser's does.
   el.load = () => {
     errorValue = null;
+    el.currentTime = 0;
   };
   return deck;
 }
 
-function track(id: string): PlayableTrack {
+function track(id: string, stream: string | null = null): PlayableTrack {
   return {
     queueState: 'queued',
     vibeSwitchSetAside: false,
@@ -144,7 +153,7 @@ function track(id: string): PlayableTrack {
     savedAt: null,
     favoritedAt: null,
     inCuratedPlaylist: false,
-    assets: { final: `/api/audio/${id}?asset=final`, stream: null },
+    assets: { final: `/api/audio/${id}?asset=final`, stream },
     styleRevision: 1,
     targetBpm: null,
     targetKey: null,
@@ -232,13 +241,24 @@ beforeEach(() => {
   network.online = true;
   network.listeners.clear();
   serverReachable = true;
+  healthStatus = 200;
+  healthHangs = false;
+  healthGate = null;
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).startsWith('/api/health')) {
         healthProbes();
+        if (healthHangs) {
+          return new Promise<Response>((_resolve, reject) =>
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('timed out', 'TimeoutError')),
+            ),
+          );
+        }
+        if (healthGate) await healthGate;
         if (!serverReachable) throw new TypeError('Failed to fetch');
-        return new Response(JSON.stringify({ ok: true, data: {} }));
+        return new Response(JSON.stringify({ ok: true, data: {} }), { status: healthStatus });
       }
       throw new Error(`unexpected request ${String(url)}`);
     }),
@@ -271,6 +291,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   reportPlayback.mockClear();
   healthProbes.mockClear();
@@ -366,6 +387,95 @@ describe('a Track whose audio cannot load with the connection gone (Playlist)', 
     expect(loadedTrackId(decks)).toBe('t2');
     await act(async () => loaded(decks)!.start());
     expect(api.status).toBe('playing');
+    expect(api.currentTrack?.trackId).toBe('t2');
+  });
+
+  it('keeps its position when a retry runs out of sources with the connection still gone', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const decks = await mount({
+      kind: 'playlist',
+      playlistId: 'p1',
+      tracks: [track('t1', '/api/audio/t1?asset=stream'), track('t2')],
+      startTrackId: 't1',
+    });
+    await act(async () => api.play());
+    await act(async () => decks.a.start());
+    decks.a.el.currentTime = 12;
+    setOnline(false);
+    await failLoaded(decks);
+    await failLoaded(decks);
+    expect(api.waitingForConnection).toBe(true);
+
+    // The timer's retry: the final fails, then the stream.
+    await act(async () => vi.advanceTimersByTime(15_000));
+    expect(loaded(decks)!.el.currentTime).toBe(12);
+    await failLoaded(decks);
+    expect(loaded(decks)!.el.currentTime).toBe(12);
+    await failLoaded(decks);
+    expect(api.waitingForConnection).toBe(true);
+
+    await act(async () => setOnline(true));
+    expect(loadedTrackId(decks)).toBe('t1');
+    expect(loaded(decks)!.el.currentTime).toBe(12);
+  });
+
+  it('shows where the waiting Track stopped, and continues from a seek made while it waits', async () => {
+    const decks = await playingPlaylist();
+    decks.a.el.currentTime = 12;
+    setOnline(false);
+    await failLoaded(decks);
+    expect(api.getPlaybackSample().positionSeconds).toBe(12);
+
+    await act(async () => api.seekTo(20));
+    expect(api.getPlaybackSample().positionSeconds).toBe(20);
+
+    await act(async () => setOnline(true));
+    expect(loadedTrackId(decks)).toBe('t1');
+    expect(loaded(decks)!.el.currentTime).toBe(20);
+  });
+
+  it('keeps a listener who paused while the server was asked Paused on the same Track', async () => {
+    const decks = await playingPlaylist();
+    await act(async () => decks.a.ended());
+    const plays = decks.a.plays + decks.b.plays;
+    let answer: () => void = () => {};
+    healthGate = new Promise((resolve) => (answer = resolve));
+    await act(async () => loaded(decks)!.fail());
+    await act(async () => api.toggle());
+
+    await act(async () => answer());
+    await act(async () => {});
+    expect(api.status).toBe('paused');
+    expect(api.waitingForConnection).toBe(false);
+    expect(api.currentTrack?.trackId).toBe('t2');
+    expect(decks.a.plays + decks.b.plays).toBe(plays);
+
+    await act(async () => api.play());
+    expect(loadedTrackId(decks)).toBe('t2');
+  });
+
+  it('waits when the server answers that it cannot serve', async () => {
+    const decks = await playingPlaylist();
+    await act(async () => decks.a.ended());
+    healthStatus = 502;
+    await failLoaded(decks);
+
+    expect(api.waitingForConnection).toBe(true);
+    expect(api.currentTrack?.trackId).toBe('t2');
+  });
+
+  it('waits when the server gives no answer in time', async () => {
+    const timeout = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+    const decks = await playingPlaylist();
+    await act(async () => decks.a.ended());
+    healthHangs = true;
+    await failLoaded(decks);
+    expect(api.waitingForConnection).toBe(false);
+
+    await act(async () => timeout.abort());
+    await act(async () => {});
+    expect(api.waitingForConnection).toBe(true);
     expect(api.currentTrack?.trackId).toBe('t2');
   });
 

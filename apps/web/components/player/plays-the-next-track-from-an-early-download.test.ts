@@ -280,6 +280,17 @@ describe('the next Track downloaded early (Playlist)', () => {
     expect(downloaded()).toEqual(['t2', 't4']);
   });
 
+  it('stops that download as soon as the listener picks another Track', async () => {
+    server = 'hangs';
+    await playingFrom(playlist(['t1', 't2', 't3', 't4']));
+    const t2 = audioRequests[0]!;
+
+    await act(async () => api.playQueueItem('t3'));
+
+    expect(t2.signal?.aborted).toBe(true);
+    expect(downloaded()).toEqual(['t2']);
+  });
+
   it('downloads the Track Shuffle plays next', async () => {
     const decks = await playingFrom(playlist(['t1', 't2', 't3', 't4', 't5', 't6']));
 

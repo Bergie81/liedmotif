@@ -4,10 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { ListeningRange } from '@liedmotif/shared';
 import type { ApiResult } from '@/lib/http/api-client';
 
-/**
- * One period-switched read: the answer on screen, the range being asked for,
- * and a `load` that may run a step first (saving a setting the answer depends on).
- */
+/** One period-switched read: the answer on screen, the range being asked for, and its `load`. */
 export function useRangedRead<T extends { range: ListeningRange }>(
   initial: T,
   fetcher: (range: ListeningRange) => Promise<ApiResult<T>>,
@@ -22,17 +19,16 @@ export function useRangedRead<T extends { range: ListeningRange }>(
   const requestRef = useRef(0);
 
   const load = useCallback(
-    async (next: ListeningRange, before?: () => Promise<string | null>) => {
+    async (next: ListeningRange) => {
       const request = ++requestRef.current;
       setRange(next);
       setLoading(true);
       setError(null);
-      const failure = (await before?.()) ?? null;
-      const result = failure === null ? await fetcher(next) : null;
+      const result = await fetcher(next);
       if (request !== requestRef.current) return;
       setLoading(false);
-      if (result?.ok) setData(result.data);
-      else setError(failure ?? failureMessage);
+      if (result.ok) setData(result.data);
+      else setError(failureMessage);
     },
     [fetcher, failureMessage],
   );

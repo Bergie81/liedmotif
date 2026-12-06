@@ -11,6 +11,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { secondaryButtonClass } from '@/components/ui/form-styles';
 import { clearListeningHistory } from '@/lib/http/api-client';
+import { toast } from '@/lib/toast';
 import {
   coverageNote,
   dailySeries,
@@ -97,10 +98,9 @@ export function YourStats({ read }: { read: RangedRead<ListeningStatsData> }) {
 
   const [confirmingClear, setConfirmingClear] = useState(false);
   const clearHistory = async () => {
-    await load(range, async () => {
-      const cleared = await clearListeningHistory();
-      return cleared.ok ? null : 'Your listening history could not be cleared.';
-    });
+    const cleared = await clearListeningHistory();
+    if (cleared.ok) await load(range);
+    else toast.error('Your listening history could not be cleared.');
     setConfirmingClear(false);
   };
 

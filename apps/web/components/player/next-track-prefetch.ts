@@ -4,7 +4,10 @@
 //
 // Holds at most two Tracks, the current one and the next. Only the next is
 // ever downloaded: the current one is kept when it was downloaded as the next,
-// and Loop Track names the current Track as its own next. A Track this device
+// and Loop Track names the current Track as its own next. A copy serves one
+// play: once its Track stops being current it is dropped, so a Track that
+// comes round again is fetched again through the owner-authorized route, and a
+// Lounge revoke reaches it within one Track. A Track this device
 // stores, or one with no local final yet, is never downloaded. A failed
 // download is silent and starts again only on `retry()`. The module never
 // decides what plays next; the controller tells it.
@@ -18,6 +21,7 @@ type Entry =
 
 export class NextTrackPrefetch {
   private readonly entries = new Map<string, Entry>();
+  private current: string | null = null;
   private next: PlayableTrack | null = null;
 
   constructor(
@@ -28,11 +32,16 @@ export class NextTrackPrefetch {
   /** The Tracks to hold now. Drops and aborts every other one, and downloads
    *  `next` unless it is held, loading or failed. */
   want(current: PlayableTrack | null, next: PlayableTrack | null): void {
+    const currentId = current?.trackId ?? null;
+    const finished = this.current !== currentId ? this.current : null;
     for (const [trackId, entry] of this.entries) {
+      // A current Track still downloading already streams from the server.
       const kept =
-        trackId === next?.trackId || (trackId === current?.trackId && entry.state !== 'failed');
+        trackId !== finished &&
+        (trackId === next?.trackId || (trackId === currentId && entry.state === 'held'));
       if (!kept) this.drop(trackId);
     }
+    this.current = currentId;
     this.next = next;
     if (next && !this.entries.has(next.trackId)) this.download(next);
   }
@@ -52,6 +61,7 @@ export class NextTrackPrefetch {
   /** Let go of everything. */
   clear(): void {
     for (const trackId of this.entries.keys()) this.drop(trackId);
+    this.current = null;
     this.next = null;
   }
 

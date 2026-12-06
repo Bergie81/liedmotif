@@ -2,8 +2,8 @@
 // timeupdate (transition trigger), canplay (source commit), ended (report +
 // advance-vs-release), error (ladder walk → failure classification) — and their
 // binding. This module decides WHAT each event means; the ports supply the
-// player state it reads and the actions it triggers. Split from the controller
-// hook so deck-event semantics change in one place.
+// player state it reads and the actions it triggers, so deck-event semantics
+// change in one place.
 
 import {
   crossfadeStartSeconds,
@@ -40,7 +40,8 @@ export interface DeckLifecyclePorts {
   advanceOffFailure(): void;
   /** Whether this tab has lost the server itself, not just one Track's audio. */
   connectionGone(): Promise<boolean>;
-  /** Keep the active Track at `positionSeconds` and wait for the connection. */
+  /** Keep the active Track at `positionSeconds` and wait for the connection,
+   *  or for a paused listener's Play. */
   waitForConnection(positionSeconds: number): void;
   /** Re-attempt playback after a ladder step-down on the active deck. */
   resumePlay(deck: DeckId, el: HTMLAudioElement, track: PlayableTrack): void;
@@ -165,7 +166,8 @@ export function bindDeckLifecycle(
       if (ports.activeDeck() !== deck || ports.deckTrack(deck) !== track || el.error == null) {
         return;
       }
-      if (gone) {
+      // A listener who paused meanwhile keeps the Track: their Play decides.
+      if (gone || !ports.wantPlay()) {
         ports.waitForConnection(positionSeconds);
         return;
       }

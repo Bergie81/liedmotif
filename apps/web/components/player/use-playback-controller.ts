@@ -332,7 +332,13 @@ export function usePlaybackController(
 
   /** The UI-facing sample of the ACTIVE deck — the progress slider's polling
    * read (position stays out of render state by design). */
-  const getPlaybackSample = useCallback((): PlaybackSample => rig.sample(rig.activeDeck), []);
+  // A Track waiting for the connection sits on an unloaded deck: its position
+  // is where it stopped.
+  const getPlaybackSample = useCallback((): PlaybackSample => {
+    const sample = rig.sample(rig.activeDeck);
+    const parked = parkedRef.current;
+    return parked ? { ...sample, positionSeconds: parked.positionSeconds } : sample;
+  }, []);
 
   /** Publish the lock-screen position from the truthful clock (the context
    * clock during buffer playback — never the muted carrier element). A
@@ -680,6 +686,9 @@ export function usePlaybackController(
       // cache to current + next NOW, not at the next queue poll (Skip/Back/
       // sequential advance must never let three decoded finals accumulate).
       rig.buffers().retainOnly([track.trackId, resolveNextTarget()?.track.trackId]);
+      // A download for where the cursor was is no longer wanted; the next
+      // Track's starts once this one plays.
+      rig.prefetch.want(track, null);
       // `status: 'playing'` + the `started` report land in `playAndConfirm` once
       // playback actually starts; the track identity is current the moment the
       // deck carries it.
@@ -730,9 +739,11 @@ export function usePlaybackController(
     [patch, transitions],
   );
 
-  /** The active Track's audio could not load with the connection gone: keep
-   * that Track and its position, silence both decks, and wait. The cursor
-   * stays put, so nothing after it is tried and failed in turn. */
+  /** The active Track's audio could not load with the connection gone, or
+   * the listener paused before that was known: keep that Track and its
+   * position, silence both decks, and wait. The cursor stays put, so nothing
+   * after it is tried and failed in turn. A paused listener stays Paused, and
+   * their Play tries the Track again. */
   const waitForConnection = useCallback(
     (positionSeconds: number) => {
       const deck = rig.activeDeck;
@@ -746,9 +757,9 @@ export function usePlaybackController(
       rig.carry(deck, track);
       parkedRef.current = { positionSeconds };
       patch({
-        status: 'waiting',
-        waitingForConnection: true,
-        playIntentPending: wantPlayRef.current,
+        ...(wantPlayRef.current
+          ? { status: 'waiting', waitingForConnection: true, playIntentPending: true }
+          : { status: 'paused', playIntentPending: false }),
         sourceKind: null,
         activeEdgeTier: null,
       });
@@ -976,6 +987,7 @@ export function usePlaybackController(
       } else {
         el.currentTime = target;
       }
+      if (parkedRef.current) parkedRef.current = { positionSeconds: target };
 
       // Keep server-side resume honest without waiting for the 5 s tick, and
       // land the OS slider now instead of letting it drift until then — from
@@ -1177,10 +1189,10 @@ export function usePlaybackController(
       cursor.traversal.mode !== 'shuffle' &&
       rig.activeTrack() !== null &&
       rig.el(rig.activeDeck) !== null &&
-      (rig.position(rig.activeDeck) ?? 0) > BACK_RESTART_SECONDS;
+      (getPlaybackSample().positionSeconds ?? 0) > BACK_RESTART_SECONDS;
     if (underway) restart();
     else previous();
-  }, [previous, restart, sectionLoopRegion, seekTo]);
+  }, [getPlaybackSample, previous, restart, sectionLoopRegion, seekTo]);
 
   /** The Tracks a cover swipe would land on: what Skip plays next and what
    * `previous` returns to. Read on demand — the shuffle peek syncs traversal. */

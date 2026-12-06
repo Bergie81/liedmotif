@@ -1,6 +1,6 @@
 // The session player's PUBLIC surface: the render-state shape and the API the
-// Now Playing card and the e2e declarations type against. Split from
-// `use-session-player.ts` so the controller file holds the orchestration and this one the contract.
+// Now Playing card and the e2e declarations type against. The controller file
+// holds the orchestration and this one the contract.
 
 import type {
   ActivitySessionStatus,

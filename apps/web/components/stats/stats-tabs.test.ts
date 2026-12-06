@@ -69,8 +69,9 @@ describe('StatsTabs period label', () => {
     fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
     expect(screen.queryByText(LABEL)).toBeNull();
 
-    land({ ok: true, data: { range: '7d', from: null, timezone: 'UTC' } });
-    await waitFor(() => expect(screen.getByText(LABEL)).toBeTruthy());
+    land({ ok: true, data: { range: '7d', from: '2026-11-29T00:00:00.000Z', timezone: 'UTC' } });
+    await waitFor(() => expect(screen.getByText('Since 29 Nov 2026 · UTC')).toBeTruthy());
+    expect(screen.queryByText(LABEL)).toBeNull();
   });
 
   it('stays away after a failed load', async () => {

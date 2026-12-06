@@ -125,8 +125,12 @@ export class DeckSources {
     const step = load.steps[load.stepIndex + 1];
     if (!step) return false;
     load.stepIndex += 1;
+    // A load may begin mid-Track (a Track continuing where the connection
+    // cut it off); the next rung continues there too.
+    const startSeconds = el.currentTime;
     el.src = step.url;
     el.load();
+    if (startSeconds > 0) el.currentTime = startSeconds;
     this.releaseStored(load);
     return true;
   }
