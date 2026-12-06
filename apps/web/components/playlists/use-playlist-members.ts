@@ -91,6 +91,7 @@ export function usePlaylistMembers({
       );
       return;
     }
+    setLoadError(null);
     setPlaylist(result.data.playlist);
     setItems(result.data.items);
   }, [fetchMemberPage, beginFirstPage, settle]);

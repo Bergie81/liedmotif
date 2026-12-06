@@ -222,4 +222,22 @@ describe('usePlaylistMembers', () => {
     await waitFor(() => expect(result.current.items).toHaveLength(2));
     expect(result.current.playlist?.name).toBe('Renamed');
   });
+
+  it('clears an earlier load error once a reload lands', async () => {
+    const { result } = renderMembers([member('01', 0)], 1);
+    api.getPlaylist.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'network_error', message: 'The server is away.' },
+    });
+    await act(async () => result.current.load());
+    expect(result.current.loadError).toBe('Couldn’t load the playlist: The server is away.');
+
+    api.getPlaylist.mockResolvedValueOnce({
+      ok: true,
+      data: { playlist: summary({ trackCount: 1 }), items: [member('01', 0)], nextCursor: null },
+    });
+    await act(async () => result.current.load());
+
+    expect(result.current.loadError).toBeNull();
+  });
 });
