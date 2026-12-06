@@ -7,9 +7,9 @@
 // (membership + normal Session order), and delegates blend transitions to the
 // `EdgeTransitions` driver — which resolves every edge at the tier the edge policy decides:
 // `beat-aligned` when both tracks carry qualifying measured analysis, `plain`
-// otherwise. When Web Audio is unavailable or blending is switched off,
-// playback is strictly SEQUENTIAL (advance on `ended`, never two audible
-// decks).
+// otherwise. With blending switched off only one deck is ever audible: the
+// next Track pre-rolls silently on the other deck and is cut to at the end.
+// Without Web Audio, playback is strictly SEQUENTIAL (advance on `ended`).
 //
 // Deck sources load through the pinned-URL ladder (final → stream; the
 // committed source kind IS the pinned URL that loaded), led by the
@@ -428,116 +428,6 @@ export function usePlaybackController(
     [applyLoopEvent, holdLease, loopPinned],
   );
 
-  /** The logical handoff of a blend transition (the driver calls this at the
-   * fade boundary): the incoming deck becomes the audible current track and the
-   * `started` report + cursor + metadata land now. */
-  const commitHandoff = useCallback(
-    (deck: DeckId, track: PlayableTrack, idx: number, queueWrapped = false) => {
-      const outgoing = rig.activeTrack();
-      cursor.traversal.commit(outgoing?.queueItemId ?? null, track.queueItemId);
-      rig.carry(deck, track);
-      rig.activeDeck = deck;
-      cursor.idx = idx;
-      // The loop pin reacts to what became current BEFORE the next-target
-      // reads below: a seam replay keeps the pin and a different track ends it,
-      // so `retainOnly` sees the post-pin truth.
-      applyLoopEvent({ type: 'committed', queueItemId: track.queueItemId });
-      armLoopTrackPin(deck, track);
-      owedStartRef.current = null;
-      // The REAL playback position (buffer clock or element): an aligned
-      // pre-roll has already advanced past zero — a Stop right after the
-      // handoff must resume there, not replay it.
-      overlapStartMsRef.current = outgoing ? effectiveCrossfadeSeconds() * 1000 : 0;
-      report('started', track, rig.position(deck) ?? 0, queueWrapped);
-      overlapStartMsRef.current = 0;
-      setMediaMetadata(track);
-      publishPositionState();
-      // Hold at most current + next decoded finals; release on advance.
-      rig.buffers().retainOnly([track.trackId, resolveNextTarget()?.track.trackId]);
-      prefetchNext();
-      patch({
-        currentTrack: track,
-        currentFavorited: track.favoritedAt != null,
-        currentInCuratedPlaylist: track.inCuratedPlaylist,
-        status: 'playing',
-        playIntentPending: false,
-        ...committedSourcePatch(deck),
-      });
-    },
-    [
-      applyLoopEvent,
-      armLoopTrackPin,
-      committedSourcePatch,
-      patch,
-      prefetchNext,
-      publishPositionState,
-      report,
-      resolveNextTarget,
-      setMediaMetadata,
-    ],
-  );
-
-  // The prepared-deck transition driver. Constructed once; every host method
-  // reads the CURRENT refs/callbacks at call time (all are stable).
-  const transitionsRef = useRef<EdgeTransitions | null>(null);
-  const transitions = useCallback((): EdgeTransitions => {
-    transitionsRef.current ??= new EdgeTransitions({
-      deckEl: (deck) => rig.el(deck),
-      engine: () => rig.engine(),
-      // The loop seam shortens the effective crossfade to its overlap; every
-      // other edge sees the owner setting unchanged.
-      settings: () => ({
-        ...settingsRef.current,
-        crossfadeSeconds: effectiveCrossfadeSeconds(),
-      }),
-      activeDeck: () => rig.activeDeck,
-      deckTrack: (deck) => rig.deckTrack(deck),
-      committedKind: (deck) => rig.sources().committedKind(deck),
-      // Every element (re)load leaves buffer mode first: the ladder walk must
-      // be audible unless a buffer edge explicitly gates it again.
-      loadDeck: (deck, track) => rig.load(deck, track),
-      unloadDeck: (deck) => rig.unload(deck),
-      nextTarget: () => resolveNextTarget(),
-      startable: (track) => !expired(track),
-      commit: (deck, track, idx, queueWrapped) => commitHandoff(deck, track, idx, queueWrapped),
-      buffers: () => rig.buffers(),
-      bufferEligible: () => rig.bufferEligible(),
-    });
-    return transitionsRef.current;
-  }, [commitHandoff, effectiveCrossfadeSeconds, expired, resolveNextTarget]);
-
-  /** The next target may have changed around the audible `currentTrackId`: an
-   * in-flight preparation for another Track is dropped, and the decode cache is
-   * trimmed to current + next. */
-  const retargetNext = useCallback(
-    (currentTrackId: string | undefined) => {
-      transitions().syncTarget(resolveNextTarget());
-      rig.buffers().retainOnly([currentTrackId, resolveNextTarget()?.track.trackId]);
-      prefetchNext();
-    },
-    [prefetchNext, resolveNextTarget, transitions],
-  );
-
-  /** Only expired Tracks are left: playback ends, with nothing parked to
-   * retry or loop. */
-  const endPlayback = useCallback(() => {
-    parkedRef.current = null;
-    transitions().cancel();
-    applyLoopEvent({ type: 'exit' });
-    rig.unload('a');
-    rig.unload('b');
-    wantPlayRef.current = false;
-    patch({
-      status: 'ended',
-      playIntentPending: false,
-      currentTrack: null,
-      currentFavorited: false,
-      currentInCuratedPlaylist: false,
-      sourceKind: null,
-      activeEdgeTier: null,
-    });
-  }, [applyLoopEvent, patch, transitions]);
-
   /** Play `el` and patch `playing` only once the play promise RESOLVES — a rejected
    * play (iOS autoplay/interruption policy, aborted load) leaves the UI paused
    * instead of claiming playback that never started. Both settle handlers
@@ -605,6 +495,159 @@ export function usePlaybackController(
     },
     [patch, prefetchNext, publishPositionState, report],
   );
+
+  /** The logical handoff of a blend transition (the driver calls this at the
+   * fade boundary): the incoming deck becomes the audible current track and the
+   * `started` report + cursor + metadata land now. A `cut` ends a silent
+   * pre-roll at the outgoing end: the ended deck is unloaded, and the incoming
+   * deck rewinds while silent, is heard once the rewind completed, and reports
+   * `started` once it plays from its start. */
+  const commitHandoff = useCallback(
+    (deck: DeckId, track: PlayableTrack, idx: number, queueWrapped = false, cut = false) => {
+      const outgoingDeck = rig.activeDeck;
+      const outgoing = rig.activeTrack();
+      cursor.traversal.commit(outgoing?.queueItemId ?? null, track.queueItemId);
+      rig.carry(deck, track);
+      rig.activeDeck = deck;
+      cursor.idx = idx;
+      // The loop pin reacts to what became current BEFORE the next-target
+      // reads below: a seam replay keeps the pin and a different track ends it,
+      // so `retainOnly` sees the post-pin truth.
+      applyLoopEvent({ type: 'committed', queueItemId: track.queueItemId });
+      armLoopTrackPin(deck, track);
+      owedStartRef.current = null;
+      if (cut) {
+        rig.unload(outgoingDeck);
+        const el = rig.el(deck);
+        rig.rewind(deck, () => {
+          if (!el || rig.activeDeck !== deck || rig.deckTrack(deck) !== track) return;
+          rig.engine()?.hardCut(deck, soloLoudnessGainDb(loudnessOf(track)));
+          if (wantPlayRef.current) playAndConfirm(deck, el, track, true, queueWrapped);
+          else owedStartRef.current = { deck, track, queueWrapped };
+        });
+      } else {
+        // The REAL playback position (buffer clock or element): an aligned
+        // pre-roll has already advanced past zero — a Stop right after the
+        // handoff must resume there, not replay it.
+        overlapStartMsRef.current = outgoing ? effectiveCrossfadeSeconds() * 1000 : 0;
+        report('started', track, rig.position(deck) ?? 0, queueWrapped);
+        overlapStartMsRef.current = 0;
+        publishPositionState();
+      }
+      setMediaMetadata(track);
+      // Hold at most current + next decoded finals; release on advance.
+      rig.buffers().retainOnly([track.trackId, resolveNextTarget()?.track.trackId]);
+      prefetchNext();
+      patch({
+        currentTrack: track,
+        currentFavorited: track.favoritedAt != null,
+        currentInCuratedPlaylist: track.inCuratedPlaylist,
+        status: 'playing',
+        playIntentPending: false,
+        ...committedSourcePatch(deck),
+      });
+    },
+    [
+      applyLoopEvent,
+      armLoopTrackPin,
+      committedSourcePatch,
+      effectiveCrossfadeSeconds,
+      patch,
+      playAndConfirm,
+      prefetchNext,
+      publishPositionState,
+      report,
+      resolveNextTarget,
+      setMediaMetadata,
+    ],
+  );
+
+  /** What a natural end plays: Loop Track's Track again, else the next Track
+   * the mode selects (the Session Repeat wrap included). */
+  const naturalEndTarget = useCallback((): QueueTarget | null => {
+    const loop = loopRestartTarget();
+    if (loop) return loop;
+    if (cursor.traversal.mode === 'loop-track') {
+      const current = rig.activeTrack();
+      const idx = current
+        ? cursor.tracks.findIndex((track) => track.queueItemId === current.queueItemId)
+        : -1;
+      const track = cursor.tracks[idx];
+      return track ? { idx, track } : null;
+    }
+    return explicitNextTarget();
+  }, [explicitNextTarget, loopRestartTarget]);
+
+  /** The Track the prepared deck loads: the blend's target with the fade on;
+   * with it off, what the natural end plays, pre-rolled silently. */
+  const transitionTarget = useCallback((): QueueTarget | null => {
+    if (rig.blendActive()) return resolveNextTarget();
+    if (sectionLoopRegion()) return null;
+    const target = naturalEndTarget();
+    return target && !expired(target.track) ? target : null;
+  }, [expired, naturalEndTarget, resolveNextTarget, sectionLoopRegion]);
+
+  // The prepared-deck transition driver. Constructed once; every host method
+  // reads the CURRENT refs/callbacks at call time (all are stable).
+  const transitionsRef = useRef<EdgeTransitions | null>(null);
+  const transitions = useCallback((): EdgeTransitions => {
+    transitionsRef.current ??= new EdgeTransitions({
+      deckEl: (deck) => rig.el(deck),
+      engine: () => rig.engine(),
+      // The loop seam shortens the effective crossfade to its overlap; every
+      // other edge sees the owner setting unchanged.
+      settings: () => ({
+        ...settingsRef.current,
+        crossfadeSeconds: effectiveCrossfadeSeconds(),
+      }),
+      activeDeck: () => rig.activeDeck,
+      deckTrack: (deck) => rig.deckTrack(deck),
+      committedKind: (deck) => rig.sources().committedKind(deck),
+      // Every element (re)load leaves buffer mode first: the ladder walk must
+      // be audible unless a buffer edge explicitly gates it again.
+      loadDeck: (deck, track) => rig.load(deck, track),
+      unloadDeck: (deck) => rig.unload(deck),
+      nextTarget: () => transitionTarget(),
+      startable: (track) => !expired(track),
+      commit: (deck, track, idx, queueWrapped, cut) =>
+        commitHandoff(deck, track, idx, queueWrapped, cut),
+      buffers: () => rig.buffers(),
+      bufferEligible: () => rig.bufferEligible(),
+    });
+    return transitionsRef.current;
+  }, [commitHandoff, effectiveCrossfadeSeconds, expired, transitionTarget]);
+
+  /** The next target may have changed around the audible `currentTrackId`: an
+   * in-flight preparation for another Track is dropped, and the decode cache is
+   * trimmed to current + next. */
+  const retargetNext = useCallback(
+    (currentTrackId: string | undefined) => {
+      transitions().syncTarget(transitionTarget());
+      rig.buffers().retainOnly([currentTrackId, resolveNextTarget()?.track.trackId]);
+      prefetchNext();
+    },
+    [prefetchNext, resolveNextTarget, transitionTarget, transitions],
+  );
+
+  /** Only expired Tracks are left: playback ends, with nothing parked to
+   * retry or loop. */
+  const endPlayback = useCallback(() => {
+    parkedRef.current = null;
+    transitions().cancel();
+    applyLoopEvent({ type: 'exit' });
+    rig.unload('a');
+    rig.unload('b');
+    wantPlayRef.current = false;
+    patch({
+      status: 'ended',
+      playIntentPending: false,
+      currentTrack: null,
+      currentFavorited: false,
+      currentInCuratedPlaylist: false,
+      sourceKind: null,
+      activeEdgeTier: null,
+    });
+  }, [applyLoopEvent, patch, transitions]);
 
   /** Load `track` onto `deck` and hard-cut into it at its solo loudness (one
    * atomic engine call — a separate gain step would be cancelled by the cut).
@@ -810,23 +853,16 @@ export function usePlaybackController(
     [endPlayback, expired, playOnDeck, waitAt],
   );
 
-  /** Natural advance to the next track (sequential hard cut), loop, or wait.
+  /** Natural advance at the active deck's end: into the silently pre-rolled
+   * next Track, else a hand-over to the next Track (or the loop's), or wait.
    * A live loop pin re-targets the pinned track itself: the seam normally
-   * fires before the end, so reaching here IS the natural-end restart (the
-   * too-short track, `blendEnabled: false`, or a failed seam preparation). */
+   * fires before the end, so reaching here with the fade on IS the
+   * natural-end restart (the too-short track or a failed seam preparation). */
   const advance = useCallback(() => {
-    const loop = loopRestartTarget();
-    if (loop || cursor.traversal.mode === 'loop-track') {
-      const current = rig.activeTrack();
-      const currentIdx = current
-        ? cursor.tracks.findIndex((track) => track.queueItemId === current.queueItemId)
-        : -1;
-      playIndexOrWait(loop?.idx ?? (currentIdx >= 0 ? currentIdx : cursor.tracks.length));
-      return;
-    }
-    const target = explicitNextTarget();
+    if (transitions().cutAtEnd()) return;
+    const target = naturalEndTarget();
     playIndexOrWait(target?.idx ?? cursor.tracks.length, 'record', target?.wrapped ?? false);
-  }, [explicitNextTarget, loopRestartTarget, playIndexOrWait]);
+  }, [naturalEndTarget, playIndexOrWait, transitions]);
 
   const setPlaybackMode = useCallback(
     (next: PlaybackMode) => {
@@ -1248,6 +1284,7 @@ export function usePlaybackController(
       transitions: () => transitions(),
       bufferCarrying: (deck) => rig.buffers().carrying(deck),
       blendActive: () => rig.blendActive(),
+      graphActive: () => rig.graphActive(),
       crossfadeSeconds: () => effectiveCrossfadeSeconds(),
       wantPlay: () => wantPlayRef.current,
       pauses: () => pausesRef.current,
@@ -1674,7 +1711,7 @@ export function usePlaybackController(
     queue: () => cursor.tracks,
     activeDurationSeconds: () => rig.sample(rig.activeDeck).durationSeconds,
     crossfadeSetting: () => settingsRef.current.crossfadeSeconds,
-    syncPreparedTarget: () => transitions().syncTarget(resolveNextTarget()),
+    syncPreparedTarget: () => transitions().syncTarget(transitionTarget()),
     patch,
     // Offline a Section loop still runs, and nothing can buy while it does.
     onHoldFailed: () => {
@@ -1706,7 +1743,7 @@ export function usePlaybackController(
       if (wantPlayRef.current) playAndConfirm(deck, el, track, false);
     },
     syncCarrier: (deck) => rig.syncCarrier(deck),
-    syncPreparedTarget: () => transitions().syncTarget(resolveNextTarget()),
+    syncPreparedTarget: () => transitions().syncTarget(transitionTarget()),
     holdGeneration: (held) => holdLease('section-loop', held),
     positionMoved: (track, seconds) => {
       report('position', track, seconds);

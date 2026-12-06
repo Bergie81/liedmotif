@@ -223,13 +223,21 @@ describe('Loop Track', () => {
     const { a } = player.decks;
     await player.step(() => player.api().setPlaybackMode('loop-track'));
 
-    // The outgoing Track has ended: nothing is left to keep playing.
-    await player.step(() => a.end(), { gap: true });
-    const incoming = player.starting('t1');
-    expect(incoming).not.toBe(a);
+    // The Track again pre-rolls silently on the other deck before the end.
+    await player.step(() => a.tick(22));
+    const incoming = player.decks.b;
+    expect(incoming.trackId).toBe('t1');
+    await player.step(() => incoming.ready());
+    await player.step(() => a.tick(29));
     await player.step(() => incoming.start());
+    expect(graph.gain(incoming.el)).toBe(0);
+
+    await player.step(() => a.end());
+    await player.step(() => incoming.seeked());
     expect(incoming.el.currentTime).toBe(0);
+    expect(graph.gain(incoming.el)).toBeGreaterThan(0);
     expect(a.trackId).toBeNull();
+    expect(player.api().currentTrack?.trackId).toBe('t1');
   });
 });
 

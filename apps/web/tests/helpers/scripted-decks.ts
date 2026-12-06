@@ -38,6 +38,10 @@ export interface ScriptedDeck {
   ready(): void;
   /** The waiting `play()` produces audio: `playing`, then the promise resolves. */
   start(): void;
+  /** A seek is under way: the position was set, and `seeked` has not fired. */
+  readonly seeking: boolean;
+  /** The seek under way completes: `seeked`. */
+  seeked(): void;
   /** The position moves to `seconds`: `timeupdate`. */
   tick(seconds: number): void;
   /** The element plays to its end: paused, then `ended`. */
@@ -50,6 +54,7 @@ export function scriptDeck(el: HTMLAudioElement, durationSeconds = TRACK_SECONDS
   let paused = true;
   let currentTime = 0;
   let readyState = 0;
+  let seeking = false;
   let volume = 1;
   let loads = 0;
   let pending: { resolve: () => void; reject: (error: unknown) => void } | null = null;
@@ -61,9 +66,13 @@ export function scriptDeck(el: HTMLAudioElement, durationSeconds = TRACK_SECONDS
     get: () => currentTime,
     set: (seconds: number) => {
       currentTime = seconds;
+      // As in a browser, a loaded element seeks; one without metadata only
+      // remembers where to start.
+      if (readyState > 0) seeking = true;
     },
     configurable: true,
   });
+  Object.defineProperty(el, 'seeking', { get: () => seeking, configurable: true });
   Object.defineProperty(el, 'duration', { get: () => durationSeconds, configurable: true });
   Object.defineProperty(el, 'readyState', { get: () => readyState, configurable: true });
   Object.defineProperty(el, 'paused', { get: () => paused, configurable: true });
@@ -92,6 +101,7 @@ export function scriptDeck(el: HTMLAudioElement, durationSeconds = TRACK_SECONDS
     paused = true;
     currentTime = 0;
     readyState = 0;
+    seeking = false;
     abandonPlay();
   };
   return {
@@ -108,6 +118,9 @@ export function scriptDeck(el: HTMLAudioElement, durationSeconds = TRACK_SECONDS
     get loads() {
       return loads;
     },
+    get seeking() {
+      return seeking;
+    },
     ready() {
       readyState = 4;
       el.dispatchEvent(new Event('canplay'));
@@ -117,6 +130,10 @@ export function scriptDeck(el: HTMLAudioElement, durationSeconds = TRACK_SECONDS
       el.dispatchEvent(new Event('playing'));
       pending?.resolve();
       pending = null;
+    },
+    seeked() {
+      seeking = false;
+      el.dispatchEvent(new Event('seeked'));
     },
     tick(seconds: number) {
       currentTime = seconds;

@@ -4,9 +4,12 @@
 // inactive deck via its pinned ladder), readiness deadline, edge decision +
 // context-clock scheduling (`edge-plan.ts`), the incoming element's muted
 // pre-roll with its start-miss guard, the logical commit AT the fade boundary,
-// and cancellation from every state. State moves exclusively through the
-// unit-tested `preparedDeckTransition` table; this driver executes the
-// returned actions against the DOM/engine through its host.
+// and cancellation from every state. With the fade off, the same preparation
+// pre-rolls the incoming deck silently and cuts to it at the outgoing end, so
+// the phone never sees a moment without playing media. State moves
+// exclusively through the unit-tested `preparedDeckTransition` table; this
+// driver executes the returned actions against the DOM/engine through its
+// host.
 //
 // The host interface is the seam to the controller hook: element access, the
 // deck-load ladder (shared with ACTIVE deck loads, so it stays in the hook),
@@ -61,6 +64,14 @@ const ALIGNED_START_MISS_SECONDS = 0.12;
  * media budget on it.
  */
 const PREROLL_CORRECTION_FLOOR_SECONDS = 0.01;
+/**
+ * With the fade off, the incoming deck starts this far before the outgoing
+ * end, silent. Its trigger is the outgoing deck's `timeupdate`, which a hidden
+ * page delivers only about once a second: a report arriving a whole second
+ * late still leaves a second for the incoming `play()` to start before the
+ * end, so the phone never sees a moment without playing media.
+ */
+const SILENT_PRE_ROLL_LEAD_SECONDS = 2;
 
 /** What the driver needs from the controller hook. */
 export interface EdgeTransitionHost {
@@ -81,8 +92,16 @@ export interface EdgeTransitionHost {
   startable(track: PlayableTrack): boolean;
   /** The logical handoff: deck switch, cursor, `started` report, metadata, UI.
    *  `queueWrapped` relays the target's Queue-loop-restart provenance into the
-   *  report. */
-  commit(deck: DeckId, track: PlayableTrack, idx: number, queueWrapped: boolean): void;
+   *  report. `cut` is the end of a silent pre-roll: the outgoing deck has
+   *  ended, and the incoming deck is still silent and must be heard from its
+   *  start. */
+  commit(
+    deck: DeckId,
+    track: PlayableTrack,
+    idx: number,
+    queueWrapped: boolean,
+    cut: boolean,
+  ): void;
   /** The buffer transport, or null where it does not exist. */
   buffers(): BufferDecks | null;
   /** Session-level buffer-transport qualification: internal flag, decode API,
@@ -93,6 +112,9 @@ export interface EdgeTransitionHost {
 /** An in-flight preparation. `state` moves ONLY through the transition table. */
 interface Preparation {
   state: PreparedDeckState;
+  /** The fade is off: the incoming deck pre-rolls silently and is cut to at
+   *  the outgoing end, never faded. */
+  silent: boolean;
   deck: DeckId;
   track: PlayableTrack;
   idx: number;
@@ -144,22 +166,26 @@ export class EdgeTransitions {
    * transport's exact clock when the deck plays a decoded buffer — so a
    * parked/stale carrier element can never stall the next transition. */
   onTimeUpdate(el: HTMLAudioElement, fadeStartSeconds: number): void {
-    const position = this.outClock(this.host.activeDeck(), el).positionSeconds;
-    let prep = this.prep;
-    if (prep && !this.host.startable(prep.track)) {
-      this.cancel();
-      prep = null;
-    }
-    if (!prep) {
-      if (position >= fadeStartSeconds - PREPARE_LEAD_SECONDS) {
-        this.beginPreparation(el, fadeStartSeconds);
-      }
-      return;
-    }
-    if (prep.state === 'ready' && position >= fadeStartSeconds) {
-      this.applyEvent(prep, { type: 'schedule' });
-      this.startIncoming(prep);
-    }
+    this.tick(el, fadeStartSeconds, false);
+  }
+
+  /** Active-deck tick with the fade off: prepare the next Track the same way,
+   * and start it silently shortly before the outgoing end. */
+  onSilentTimeUpdate(el: HTMLAudioElement): void {
+    const { durationSeconds } = this.outClock(this.host.activeDeck(), el);
+    this.tick(el, Math.max(0, durationSeconds - SILENT_PRE_ROLL_LEAD_SECONDS), true);
+  }
+
+  /** The outgoing Track ended. A silently pre-rolled next Track takes over
+   * (`commit` with `cut`); false when none is prepared, and the natural end
+   * then hands over by loading the next Track. */
+  cutAtEnd(): boolean {
+    const prep = this.prep;
+    if (!prep?.silent || (prep.state !== 'ready' && prep.state !== 'scheduled')) return false;
+    if (!this.host.startable(prep.track)) return false;
+    this.applyEvent(prep, { type: 'schedule' });
+    this.commitEdge(prep, true);
+    return true;
   }
 
   /** The prepared deck reached readiness (its source commit just landed). */
@@ -220,6 +246,26 @@ export class EdgeTransitions {
 
   // --- internals -----------------------------------------------------------
 
+  private tick(el: HTMLAudioElement, startSeconds: number, silent: boolean): void {
+    const position = this.outClock(this.host.activeDeck(), el).positionSeconds;
+    let prep = this.prep;
+    if (prep && !this.host.startable(prep.track)) {
+      this.cancel();
+      prep = null;
+    }
+    if (!prep) {
+      if (position >= startSeconds - PREPARE_LEAD_SECONDS) {
+        this.beginPreparation(el, startSeconds, silent);
+      }
+      return;
+    }
+    if (prep.state === 'ready' && position >= startSeconds) {
+      this.applyEvent(prep, { type: 'schedule' });
+      if (prep.silent) this.startPreRoll(prep);
+      else this.startIncoming(prep);
+    }
+  }
+
   private applyEvent(prep: Preparation, event: PreparedDeckEvent): PreparedDeckAction {
     const next = preparedDeckTransition(prep.state, event);
     prep.state = next.state;
@@ -276,6 +322,8 @@ export class EdgeTransitions {
   /** One degraded telemetry event per failed attempt: a SCHEDULED edge that
    * died is a `start-missed`, anything earlier a `prepare-failed`. */
   private emitFailedAttempt(prep: Preparation, missedScheduledEdge: boolean): void {
+    // A silent pre-roll is a hard cut, not a blend edge.
+    if (prep.silent) return;
     const degraded = degradeEdgeDecision(
       prep.planned?.decision ?? { tier: 'plain', reasons: [], loudnessNormalized: false },
       missedScheduledEdge ? 'start-missed' : 'prepare-failed',
@@ -306,7 +354,7 @@ export class EdgeTransitions {
     };
   }
 
-  private beginPreparation(outEl: HTMLAudioElement, fadeStartSeconds: number): void {
+  private beginPreparation(outEl: HTMLAudioElement, startSeconds: number, silent: boolean): void {
     const target = this.host.nextTarget();
     if (!target) return;
     const deck: DeckId = this.host.activeDeck() === 'a' ? 'b' : 'a';
@@ -317,6 +365,7 @@ export class EdgeTransitions {
 
     const prep: Preparation = {
       state: 'idle',
+      silent,
       deck,
       track: target.track,
       idx: target.idx,
@@ -335,6 +384,9 @@ export class EdgeTransitions {
     if (!this.host.loadDeck(deck, target.track)) return;
     this.applyEvent(prep, { type: 'prepare' });
     this.prep = prep;
+    // A silent pre-roll's only deadline is the outgoing end: a deck ready by
+    // then is cut to, one still loading leaves the end to load the next Track.
+    if (silent) return;
 
     // Readiness deadline: the fade start minus a scheduling margin, on the
     // wall clock (media seconds / rate) — from the outgoing deck's OWN frame
@@ -342,7 +394,7 @@ export class EdgeTransitions {
     const clock = this.outClock(this.host.activeDeck(), outEl);
     const rate = clock.playbackRate > 0 ? clock.playbackRate : 1;
     const remainingSeconds =
-      (fadeStartSeconds - clock.positionSeconds) / rate - SCHEDULE_MARGIN_SECONDS;
+      (startSeconds - clock.positionSeconds) / rate - SCHEDULE_MARGIN_SECONDS;
     prep.deadlineTimer = setTimeout(
       () => {
         if (this.prep === prep && prep.state === 'loading') {
@@ -360,6 +412,8 @@ export class EdgeTransitions {
    * edges (incl. the runtime degrades) stay `ready` and fire from the
    * timeupdate threshold. */
   private scheduleEdge(prep: Preparation): void {
+    // A silent pre-roll has no fade to arm: it starts from the tick.
+    if (prep.silent) return;
     if (this.bufferCandidate(prep)) {
       this.beginBufferDecodeWait(prep);
       return;
@@ -626,6 +680,23 @@ export class EdgeTransitions {
       .catch(() => undefined);
   }
 
+  /** Start the incoming element silently: its deck gain stays 0 (the deck is
+   * not the audible one), and it is cut to at the outgoing end. A `play()`
+   * the browser refuses leaves the natural end to load the next Track. */
+  private startPreRoll(prep: Preparation): void {
+    const el = this.host.deckEl(prep.deck);
+    if (!el || this.prep !== prep) return;
+    if (!this.host.startable(prep.track)) {
+      this.cancel();
+      return;
+    }
+    el.play().catch(() => {
+      if (this.prep === prep && prep.state === 'scheduled') {
+        this.fail(prep, { type: 'start-rejected' });
+      }
+    });
+  }
+
   /** Start the incoming element. Aligned edges: the muted pre-roll runs under a
    * START-MISS GUARD — automation is already armed on the audio thread, so a
    * `play()` that rejects, stays pending, or resolves too late must CANCEL the
@@ -740,12 +811,12 @@ export class EdgeTransitions {
 
   /** The logical handoff at the fade boundary: hand control to the host and
    * emit the telemetry the real-time measurement job consumes. */
-  private commitEdge(prep: Preparation): void {
+  private commitEdge(prep: Preparation, cut = false): void {
     this.prep = null;
     this.clearTimers(prep);
     this.applyEvent(prep, { type: 'commit' });
-    this.host.commit(prep.deck, prep.track, prep.idx, prep.queueWrapped);
-    emitBlendEdge({ ...this.edgeDetail(prep), committed: true });
+    this.host.commit(prep.deck, prep.track, prep.idx, prep.queueWrapped, cut);
+    if (!cut) emitBlendEdge({ ...this.edgeDetail(prep), committed: true });
   }
 
   private endpointOf(track: PlayableTrack, committed: CommittedSourceKind | null): EdgeEndpoint {

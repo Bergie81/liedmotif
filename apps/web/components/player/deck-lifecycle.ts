@@ -27,6 +27,9 @@ export interface DeckLifecyclePorts {
   bufferCarrying(deck: DeckId): boolean;
   /** Whether the live blend runs at all (graph + settled owner setting). */
   blendActive(): boolean;
+  /** Whether the decks play through the audio graph, whose deck gains can
+   *  keep one deck silent. */
+  graphActive(): boolean;
   crossfadeSeconds(): number;
   wantPlay(): boolean;
   /** How many times the listener has paused. */
@@ -92,9 +95,10 @@ export function bindDeckLifecycle(
 ): () => void {
   const onTimeUpdate = (deck: DeckId) => () => {
     if (deck !== ports.activeDeck()) return;
-    // Blending off / no graph → strictly sequential playback: never prepare,
-    // never start the incoming deck early; `ended` advances.
-    if (!ports.blendActive()) return;
+    // Without a graph nothing can keep a deck silent: strictly sequential
+    // playback, `ended` advances. With the fade off the incoming deck
+    // pre-rolls silently instead of fading in.
+    if (!ports.graphActive()) return;
     const el = ports.deckEl(deck);
     if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
     // A PAUSED element also fires `timeupdate` — once on the pause itself and
@@ -105,6 +109,10 @@ export function bindDeckLifecycle(
     // `play()` restores the live ticks that drive the trigger. (The dead-
     // carrier cadence path calls the driver directly and stays unaffected.)
     if (el.paused) return;
+    if (!ports.blendActive()) {
+      ports.transitions().onSilentTimeUpdate(el);
+      return;
+    }
     ports
       .transitions()
       .onTimeUpdate(el, crossfadeStartSeconds(el.duration, ports.crossfadeSeconds()));

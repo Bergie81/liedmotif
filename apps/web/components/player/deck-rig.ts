@@ -57,6 +57,9 @@ export class DeckRig {
   // The deck a cut left: silent, it plays on until the active deck plays, so
   // the phone never sees a moment without playing media.
   private retiring: DeckId | null = null;
+  // Each deck's rewind waiting for its `seeked`, dropped when the deck loads
+  // or unloads first.
+  private readonly rewinds: Record<DeckId, (() => void) | null> = { a: null, b: null };
   private engineInstance: PlayerEngine | null = null;
   // Each deck's pinned source-ladder walk (committed kind = source commit) —
   // owned by DeckSources; constructed once, reads elements live.
@@ -190,10 +193,15 @@ export class DeckRig {
   }
 
   /** Whether the live blend runs at all: a real graph AND the settled owner
-   * setting. When false the player is strictly sequential — advance on `ended`,
-   * one audible deck, never an early-started incoming element. */
+   * setting. When false only one deck is ever audible: with a graph the next
+   * Track pre-rolls silently, without one `ended` advances. */
   blendActive(): boolean {
-    return Boolean(this.engineInstance?.isActive) && this.host.blendSetting();
+    return this.graphActive() && this.host.blendSetting();
+  }
+
+  /** Whether the decks play through the audio graph. */
+  graphActive(): boolean {
+    return Boolean(this.engineInstance?.isActive);
   }
 
   /** Session-level buffer-transport qualification:
@@ -281,10 +289,26 @@ export class DeckRig {
     if (this.retiring) this.unload(this.retiring);
   }
 
+  /** Seek `deck` to its start; `onRewound` runs once the seek completed,
+   * unless the deck loads or unloads first. */
+  rewind(deck: DeckId, onRewound: () => void): void {
+    const el = this.el(deck);
+    if (!el) return;
+    this.dropRewind(deck);
+    const rewound = () => {
+      this.rewinds[deck] = null;
+      onRewound();
+    };
+    el.addEventListener('seeked', rewound, { once: true });
+    this.rewinds[deck] = () => el.removeEventListener('seeked', rewound);
+    el.currentTime = 0;
+  }
+
   /** Start `track`'s source ladder on `deck`, on its element. */
   load(deck: DeckId, track: PlayableTrack): boolean {
     this.enterElementMode(deck);
     this.forgetRetiring(deck);
+    this.dropRewind(deck);
     return this.sources().begin(deck, track);
   }
 
@@ -294,6 +318,12 @@ export class DeckRig {
     this.sources().unload(deck);
     this.tracks[deck] = null;
     this.forgetRetiring(deck);
+    this.dropRewind(deck);
+  }
+
+  private dropRewind(deck: DeckId): void {
+    this.rewinds[deck]?.();
+    this.rewinds[deck] = null;
   }
 
   private forgetRetiring(deck: DeckId): void {

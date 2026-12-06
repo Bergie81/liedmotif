@@ -71,6 +71,7 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
   const els = { a: fakeEl(), b: fakeEl() };
   const transitions = {
     onTimeUpdate: vi.fn(),
+    onSilentTimeUpdate: vi.fn(),
     onDeckReady: vi.fn(),
     onDeckFailed: vi.fn(() => false),
   } as unknown as EdgeTransitions;
@@ -89,6 +90,7 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
     transitions: () => transitions,
     bufferCarrying: () => false,
     blendActive: () => true,
+    graphActive: () => true,
     crossfadeSeconds: () => 6,
     wantPlay: () => true,
     pauses: () => 0,
@@ -134,10 +136,18 @@ describe('bindDeckLifecycle', () => {
     expect(transitions.onTimeUpdate).not.toHaveBeenCalled();
   });
 
-  it('NEVER prepares when blending is off — strictly sequential (unit for the fallback path)', () => {
+  it('with blending off, drives the silent pre-roll instead of the fade', () => {
     const { els, transitions } = setup({ blendActive: () => false });
     els.a.listeners.get('timeupdate')!();
+    expect(transitions.onSilentTimeUpdate).toHaveBeenCalledTimes(1);
     expect(transitions.onTimeUpdate).not.toHaveBeenCalled();
+  });
+
+  it('NEVER prepares without an audio graph — strictly sequential (unit for the fallback path)', () => {
+    const { els, transitions } = setup({ blendActive: () => false, graphActive: () => false });
+    els.a.listeners.get('timeupdate')!();
+    expect(transitions.onTimeUpdate).not.toHaveBeenCalled();
+    expect(transitions.onSilentTimeUpdate).not.toHaveBeenCalled();
     // `ended` still advances sequentially.
     els.a.listeners.get('ended')!();
     expect(transitions.onTimeUpdate).not.toHaveBeenCalled();
