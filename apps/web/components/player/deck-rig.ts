@@ -19,6 +19,7 @@ import { adoptPrimedPlayerEngine } from './autoplay-arm';
 import { BufferDecks, bufferTransportFlagEnabled } from './buffer-decks';
 import { handleDeckEnded, type DeckLifecyclePorts } from './deck-lifecycle';
 import { DeckSources } from './deck-sources';
+import { NextTrackPrefetch } from './next-track-prefetch';
 import type { PlayableTrack } from './playable-track';
 import type { PlaybackSample } from './playback-controller-api';
 
@@ -65,6 +66,8 @@ export class DeckRig {
   // handle). A pending host arming behind an audible session mounts at 0.
   private outputVolume: number;
   readonly lifetime: AudioResourceLifetime;
+  // The next Track's final, downloaded early; the controller says what it holds.
+  readonly prefetch = new NextTrackPrefetch((trackId) => storedTrackAudio(trackId));
 
   constructor(
     private readonly host: DeckRigHost,
@@ -72,6 +75,7 @@ export class DeckRig {
   ) {
     this.outputVolume = clampVolume(initialOutputVolume);
     this.lifetime = new AudioResourceLifetime(() => {
+      this.prefetch.clear();
       this.deckSources?.dispose();
       this.bufferDecks?.dispose();
       this.bufferDecks = null;
@@ -85,6 +89,11 @@ export class DeckRig {
   el(deck: DeckId): HTMLAudioElement | null {
     return this.host.deckEl(deck);
   }
+
+  /** A Track's audio already on this device: its stored copy, else its early
+   *  download, else null (it streams). Either is the local final's own bytes. */
+  private readonly localAudio = (trackId: string): Blob | null =>
+    storedTrackAudio(trackId) ?? this.prefetch.get(trackId);
 
   /** The engine once a play gesture created it; null before. */
   engine(): PlayerEngine | null {
@@ -124,13 +133,13 @@ export class DeckRig {
         const ports = this.host.lifecyclePorts();
         if (ports) handleDeckEnded(ports, deck, positionSeconds);
       },
-      storedTrackAudio,
+      this.localAudio,
     );
     return this.bufferDecks;
   }
 
   sources(): DeckSources {
-    this.deckSources ??= new DeckSources((deck) => this.el(deck), storedTrackAudio);
+    this.deckSources ??= new DeckSources((deck) => this.el(deck), this.localAudio);
     return this.deckSources;
   }
 

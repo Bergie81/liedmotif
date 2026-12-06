@@ -5,9 +5,9 @@
 // the next rung), and the SOURCE COMMIT — `HTMLMediaElement` exposes no
 // response headers, so the pinned URL that reached readiness IS the committed
 // source kind. Decks never load unpinned URLs, with one exception: a Track
-// this device stores Available offline plays its stored copy, the local final
-// itself, ahead of its pinned rungs (an object URL each deck holds only while
-// it carries the Track).
+// whose local final is already on this device (stored Available offline, or
+// downloaded early as the next Track) plays that copy ahead of its pinned
+// rungs (an object URL each deck holds only while it carries the Track).
 
 import {
   pinnedSourceLadder,
@@ -31,7 +31,8 @@ export class DeckSources {
 
   constructor(
     private readonly deckEl: (deck: DeckId) => HTMLAudioElement | null,
-    /** The device's stored copy of a Track, or null: it streams. */
+    /** The local final already on this device (stored or downloaded early),
+     *  or null: it streams. */
     private readonly storedAudio: (trackId: string) => Blob | null = () => null,
   ) {}
 

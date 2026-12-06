@@ -388,6 +388,22 @@ export function usePlaybackController(
     return explicitNextTarget();
   }, [expired, explicitNextTarget, loopPinned, loopSeamTarget, sectionLoopRegion]);
 
+  /** Download the Track after the audible one early, so the boundary needs no
+   * network; Loop Track's next is the audible Track itself. Nothing is
+   * downloaded before a Track plays, and the Offline Library plays stored
+   * copies only. */
+  const prefetchNext = useCallback(() => {
+    if (offline) return;
+    const current = rig.activeTrack();
+    if (!current) {
+      rig.prefetch.want(null, null);
+      return;
+    }
+    const next =
+      cursor.traversal.mode === 'loop-track' ? current : (explicitNextTarget()?.track ?? null);
+    rig.prefetch.want(current, next);
+  }, [explicitNextTarget, offline]);
+
   /** Arm Loop Track's seamless pin once `deck` commits a downloaded final (the
    * pin is restricted to finals). Before that the mode still holds generation:
    * new generation waits while Loop Track is on, whatever the Track's source.
@@ -433,6 +449,7 @@ export function usePlaybackController(
       publishPositionState();
       // Hold at most current + next decoded finals; release on advance.
       rig.buffers().retainOnly([track.trackId, resolveNextTarget()?.track.trackId]);
+      prefetchNext();
       patch({
         currentTrack: track,
         currentFavorited: track.favoritedAt != null,
@@ -447,6 +464,7 @@ export function usePlaybackController(
       armLoopTrackPin,
       committedSourcePatch,
       patch,
+      prefetchNext,
       publishPositionState,
       report,
       resolveNextTarget,
@@ -493,8 +511,9 @@ export function usePlaybackController(
     (currentTrackId: string | undefined) => {
       transitions().syncTarget(resolveNextTarget());
       rig.buffers().retainOnly([currentTrackId, resolveNextTarget()?.track.trackId]);
+      prefetchNext();
     },
-    [resolveNextTarget, transitions],
+    [prefetchNext, resolveNextTarget, transitions],
   );
 
   /** Only expired Tracks are left: playback ends, with nothing parked to
@@ -546,6 +565,7 @@ export function usePlaybackController(
               // lands here, so the play intent follows what is audible.
               wantPlayRef.current = true;
               deadSourcesRef.current.clear();
+              prefetchNext();
               patch({ status: 'playing', playIntentPending: false });
               if (freshStart) {
                 owedStartRef.current = null;
@@ -578,7 +598,7 @@ export function usePlaybackController(
         );
       attempt(el.src);
     },
-    [patch, report],
+    [patch, prefetchNext, report],
   );
 
   /** Load `track` onto `deck` and hard-cut into it at its solo loudness (one
@@ -1536,7 +1556,10 @@ export function usePlaybackController(
   // page's timers, so it is only the backstop for a missed online event).
   useEffect(() => {
     if (offline) return;
-    const connectionMayBeBack = () => retryParkedTrack();
+    const connectionMayBeBack = () => {
+      rig.prefetch.retry();
+      retryParkedTrack();
+    };
     const onVisible = () => {
       if (document.visibilityState === 'visible') connectionMayBeBack();
     };

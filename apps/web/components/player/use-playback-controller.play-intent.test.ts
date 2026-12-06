@@ -193,12 +193,16 @@ const startedFor = (id: string) =>
       (body as { trackId: string }).trackId === id,
   ).length;
 
-// The server answers: audio that fails to load is gone from it, not the
-// connection.
+// The server answers but holds no audio file, so nothing is downloaded early:
+// audio that fails to load is gone from it, not the connection.
 beforeEach(() => {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify({ ok: true, data: {} }))),
+    vi.fn(async (url: string) =>
+      String(url).startsWith('/api/audio/')
+        ? new Response(null, { status: 404 })
+        : new Response(JSON.stringify({ ok: true, data: {} })),
+    ),
   );
 });
 

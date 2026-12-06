@@ -2,7 +2,7 @@
 //
 // Owns the decoded-final cache and each deck's `AudioBufferSourceNode`
 // playback: decode of pinned final bytes (never an unpinned URL) or the
-// device's stored copy of them, one-shot sources recreated per start,
+// copy of them already on this device, one-shot sources recreated per start,
 // pause/resume as stop-record-offset-recreate, deliberate stop vs natural
 // `onended` (generation-guarded against stale events), and exact position
 // bookkeeping against the AudioContext clock. All state DECISIONS go through
@@ -88,8 +88,8 @@ export class BufferDecks {
      *  `positionSeconds` is the final buffer position (the decoded duration) —
      *  the truthful context-clock report position, never the carrier's. */
     private readonly onNaturalEnd: (deck: DeckId, positionSeconds: number) => void,
-    /** The device's stored copy of a Track — the same final bytes, read
-     *  without a request — or null. */
+    /** The local final already on this device (stored or downloaded early)
+     *  — the same final bytes, read without a request — or null. */
     private readonly storedAudio: (trackId: string) => Blob | null = () => null,
   ) {}
 
