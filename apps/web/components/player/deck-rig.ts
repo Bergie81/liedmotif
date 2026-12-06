@@ -67,7 +67,7 @@ export class DeckRig {
   private outputVolume: number;
   readonly lifetime: AudioResourceLifetime;
   // The next Track's final, downloaded early; the controller says what it holds.
-  readonly prefetch = new NextTrackPrefetch((trackId) => storedTrackAudio(trackId));
+  readonly prefetch = new NextTrackPrefetch(storedTrackAudio);
 
   constructor(
     private readonly host: DeckRigHost,

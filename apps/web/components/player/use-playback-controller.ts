@@ -29,14 +29,13 @@ import {
   soloLoudnessGainDb,
 } from '@liedmotif/shared';
 import { reportPlayback } from '@/lib/http/api-client';
-import { apiFetch } from '@/lib/http/api-fetch';
-import { onConnectionRegained } from '@/lib/offline/device-offline';
-import { isOnline, SERVER_PROBE_URL } from '@/lib/online-state';
+import { isOnline } from '@/lib/online-state';
 import { useClientId } from '@/lib/use-client-id';
 import { makeUuid } from '@/lib/uuid';
 import { useListeningMeter } from './use-listening-meter';
 import type { DeckId } from './audio-engine';
 import { resolveVibeCutoverOnEdge } from './vibe-switch-view';
+import { connectionGone, onConnectionMayBeBack } from './connection-wait';
 import { bindDeckLifecycle, type DeckLifecyclePorts } from './deck-lifecycle';
 import { DeckRig } from './deck-rig';
 import { EdgeTransitions } from './edge-transitions';
@@ -88,8 +87,6 @@ const POSITION_REPORT_MS = 5000;
 // Back past this position restarts the current track instead of stepping to the
 // previous one (the universal player idiom — double-tap to actually go back).
 const BACK_RESTART_SECONDS = 3;
-// How often a Track waiting for the connection tries again on its own.
-const CONNECTION_RETRY_MS = 15_000;
 
 const NEVER_EXPIRES = (): boolean => false;
 
@@ -1247,12 +1244,7 @@ export function usePlaybackController(
         waitAt(failedIdx >= 0 ? (failedIdx + 1) % cursor.tracks.length : cursor.tracks.length);
       },
       // The Offline Library plays stored copies only: no connection to lose.
-      connectionGone: async () => {
-        if (offline) return false;
-        if (!isOnline()) return true;
-        const probe = await apiFetch(SERVER_PROBE_URL, { cache: 'no-store' });
-        return !probe.ok && probe.status === 0;
-      },
+      connectionGone: async () => !offline && (await connectionGone()),
       waitForConnection,
       resumePlay: (deck, el, track) => playAndConfirm(deck, el, track, false),
       unloadDeck: (deck) => rig.unload(deck),
@@ -1551,26 +1543,12 @@ export function usePlaybackController(
     return () => clearInterval(id);
   }, [state.status, publishPositionState, renewLoopLease, report, reviveDeadCarrier]);
 
-  // The moments the connection may be back: the online state turning online,
-  // the page becoming visible, and a slow timer (Chrome throttles a hidden
-  // page's timers, so it is only the backstop for a missed online event).
   useEffect(() => {
     if (offline) return;
-    const connectionMayBeBack = () => {
+    return onConnectionMayBeBack(() => {
       rig.prefetch.retry();
       retryParkedTrack();
-    };
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') connectionMayBeBack();
-    };
-    const stopOnline = onConnectionRegained(connectionMayBeBack);
-    document.addEventListener('visibilitychange', onVisible);
-    const timer = setInterval(connectionMayBeBack, CONNECTION_RETRY_MS);
-    return () => {
-      stopOnline();
-      document.removeEventListener('visibilitychange', onVisible);
-      clearInterval(timer);
-    };
+    });
   }, [offline, retryParkedTrack]);
 
   // Explicit lock-screen playback state: during
