@@ -1,7 +1,7 @@
 ---
 title: Every Feature, and How to Use It
 description: The reference for using Liedmotif day to day, with what each feature does, where it is in the app and what to watch out for.
-checkedOn: 2026-12-05
+checkedOn: 2026-12-06
 ---
 
 Look up any feature here to see what it does, where to find it and what its limits are. Buttons and menus appear in bold, exactly as the app shows them.
@@ -179,6 +179,10 @@ Even with **New Music** off, a Change Vibe still buys the new vibe's first track
 
 Swipe the cover left to skip or right to go back. In a session's track list, a "New Vibe from Here" line marks where a Change Vibe begins.
 
+While a track plays, the player already loads the next one, so the music keeps going through a short dropout, for example on a phone with the screen off.
+
+If the connection drops, for example on a phone with the screen off, a track that can't load isn't skipped. The player keeps it, stops where it was and shows **Waiting for Connection**. It continues that same track by itself when the connection comes back, when you open the app again, or on its own try every 15 seconds. If you paused, it stays paused until you press play. A track whose file is really gone from your server is still passed over.
+
 **Shuffle** covers every track of the session and plays each once before any repeats; **Back** returns to the tracks it played before. It changes the play order on your device only, and the session's order stays as it was. **Loop Track** blends the end of a track into its start when the audio allows, and otherwise restarts it. New generation waits while it's on.
 
 ### The Options Menu
@@ -206,7 +210,7 @@ Repeat the passage you love, without a gap. Turn it on with the **Loop a Part** 
 
 Looping buys nothing, and generation waits while it runs. The loop ends when you stop the music, jump away from the part, change track or change the vibe. The mini player shows "Looping a part".
 
-A track that's still streaming can't loop until its full audio is ready. Marks don't snap on a playlist or in the Lounge. The Offline Library's player doesn't have this tool, and a device reporting under 4 GB of memory can't use it.
+A track that's still streaming can't loop until its full audio is ready. Marks don't snap on a playlist, in the Lounge or in the Offline Library. A device reporting under 4 GB of memory can't use the tool.
 
 ### Blending and Crossfades
 
@@ -284,7 +288,7 @@ Offline music stays inside the app. To get a file, use [downloads](#downloads).
 
 ### The Offline Library
 
-With no connection, Liedmotif opens the **Offline Library**, a list of what this device holds. It plays in the normal player, with cover, lyrics, track data, skip, seek, crossfades, the sleep timer and lock-screen controls.
+With no connection, Liedmotif opens the **Offline Library**, a list of what this device holds. It plays in the normal player, with cover, lyrics, track data, skip, seek, Loop a Part, crossfades, the sleep timer and lock-screen controls.
 
 A shared track that has [expired](#available-offline) shows **Expired** in the player's track list and can't be started. When only expired tracks are left, playback ends and the player says the rest of the playlist expired on this device. Connect to refresh it.
 

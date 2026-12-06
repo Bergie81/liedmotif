@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: Real Liedmotif problems with the exact message, the reason and the fix, plus how to read logs and check health.
-checkedOn: 2026-12-05
+checkedOn: 2026-12-06
 ---
 
 Find your message or symptom below. A message about something you just did, such as a failed save or a **Test** result, shows as a notification at the top of the screen; an error stays there until you close it. A problem that lasts shows where it is, such as the banner in the player or a page that couldn't load. Most fixes are one line. Run every command in your install folder: `/opt/liedmotif` from the installer, or your `liedmotif` folder on a laptop. If your user isn't in the `docker` group, write `sudo docker` for `docker`.
@@ -331,6 +331,10 @@ If the session has no tracks and nothing can move it on, the banner offers **Try
 ### A Track Is Marked "Could Not Be Kept"
 
 The music provider failed after the track had started streaming, so its finished file never arrived. A track that's playing at that moment plays to its end. After that it doesn't play anywhere, and the session leaves it out. If you had saved it, it stays in its playlists with this mark, so you can see what was lost. Remove or delete it whenever you like. The session makes up for the lost tracks only the usual way: while you listen, with **New Music** on and within your limits.
+
+### The Player Says "Waiting for Connection"
+
+The next track's audio couldn't load because your device lost its connection to your server, often with a phone's screen off. The player holds that track and where it stopped, so you don't lose your place. It continues by itself once the connection is back, when you open the app, or on its next try within 15 seconds. If it stays waiting, check that the device is online and can reach your instance (see [Another Device Can't Reach It](#another-device-cant-reach-it)). Paused music stays paused: press play to continue.
 
 ### Only One Session Starts at a Time
 
