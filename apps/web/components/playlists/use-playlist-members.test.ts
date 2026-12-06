@@ -59,6 +59,7 @@ function member(id: string, position: number): PlaylistMemberItem {
     position,
     originSessionTitle: null,
     owner: null,
+    blendAnalysis: null,
   };
 }
 

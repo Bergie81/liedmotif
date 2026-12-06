@@ -13,7 +13,11 @@ import {
   type PlaylistMemberTrack,
   type PlaylistSummary,
 } from '@liedmotif/db';
-import type { PlaylistMemberItem, PlaylistSummaryItem } from '@liedmotif/shared';
+import {
+  toBlendAnalysis,
+  type PlaylistMemberItem,
+  type PlaylistSummaryItem,
+} from '@liedmotif/shared';
 import { toTrackSummary } from '@/lib/library/tracks';
 
 export function toPlaylistSummaryItem(playlist: PlaylistSummary): PlaylistSummaryItem {
@@ -50,6 +54,8 @@ export function toPlaylistMemberItem(member: PlaylistMemberTrack): PlaylistMembe
     // A Shared reference carries its owner's attribution; the reader's own
     // tracks carry none.
     owner,
+    // Stale analyzer versions are suppressed exactly as on the Session Queue.
+    blendAnalysis: toBlendAnalysis(member.analysis),
   };
 }
 

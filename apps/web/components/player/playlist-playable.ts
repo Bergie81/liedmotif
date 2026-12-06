@@ -1,9 +1,11 @@
 // Project Playlist members into the transport's PlayableTrack shape
 // (the transport is generic over an ordered list of playable
 // Tracks). A Playlist has no queue slots and no duplicate members, so the
-// track id doubles as the traversal key; blend identity is deliberately
-// absent — every Playlist edge fails the provenance gates and degrades to a
-// plain equal-power crossfade, the designed sound of a shelf of chosen songs.
+// track id doubles as the traversal key. The measured analysis is present, for
+// loudness matching at a crossfade and for Loop a Part's beat snap; blend
+// identity is deliberately absent, so every Playlist edge fails the identity
+// gate and stays a plain equal-power crossfade, the designed sound of a shelf
+// of chosen songs.
 
 import type { PlaylistMemberItem } from '@liedmotif/shared';
 import type { PlayableTrack } from './playable-track';
@@ -38,7 +40,7 @@ export function playlistTracksToPlayable(items: PlaylistMemberItem[]): PlayableT
         styleRevision: null,
         targetBpm: null,
         targetKey: null,
-        blendAnalysis: null,
+        blendAnalysis: item.blendAnalysis,
       },
     ];
   });

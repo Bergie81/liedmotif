@@ -93,6 +93,7 @@ const MEMBER: PlaylistMemberItem = {
   position: 0,
   originSessionTitle: null,
   owner: null,
+  blendAnalysis: null,
 };
 
 function renderVisitor({ isAdmin = false } = {}) {

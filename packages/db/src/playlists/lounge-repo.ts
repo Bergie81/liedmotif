@@ -56,6 +56,7 @@ import {
 } from './playlist-summary-columns';
 import {
   afterPlaylistPosition,
+  memberAnalysisColumns,
   type PlaylistMemberTrack,
   type PlaylistSummary,
 } from './playlist-reads';
@@ -321,6 +322,7 @@ export async function getLoungePlaylistDetail(
       coverImageId: effectiveTrackCoverColumn(activitySessions.coverImageId, tracks.coverImageId),
       originSessionTitle: activitySessions.title,
       position: playlistTracks.position,
+      analysis: memberAnalysisColumns(),
       trackOwnerUserId: tracks.ownerUserId,
       trackOwnerName: user.name,
       trackOwnerArtistName: listenerProfiles.artistName,

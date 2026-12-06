@@ -4,6 +4,7 @@
 // from `playlist-summary-columns.ts`, the one definition every surface shares.
 
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import type { TrackAnalysisFields } from '@liedmotif/shared';
 import type { Database } from '../client';
 import { effectiveTrackCoverColumn } from '../covers/effective-track-cover';
 import {
@@ -217,6 +218,26 @@ export interface PlaylistMemberTrack extends OwnedTrackSummary {
   /** Set only on a Shared reference: the foreign track's owner.
    *  Null for the reader's own tracks. */
   owner?: OwnerAttribution | null;
+  /** Persisted analysis provenance + measurements; the route maps them to
+   *  the contract's `blendAnalysis` (stale-suppressed). */
+  analysis: TrackAnalysisFields;
+}
+
+/** The track analysis a member read selects, grouped as `analysis`. */
+export function memberAnalysisColumns() {
+  return {
+    analysisStatus: tracks.analysisStatus,
+    analysisVersion: tracks.analysisVersion,
+    bpmEstimate: tracks.bpmEstimate,
+    bpmSource: tracks.bpmSource,
+    bpmConfidence: tracks.bpmConfidence,
+    headBeatAnchorSeconds: tracks.headBeatAnchorSeconds,
+    headBeatPeriodSeconds: tracks.headBeatPeriodSeconds,
+    tailBeatAnchorSeconds: tracks.tailBeatAnchorSeconds,
+    tailBeatPeriodSeconds: tracks.tailBeatPeriodSeconds,
+    lufsIntegrated: tracks.lufsIntegrated,
+    truePeakDb: tracks.truePeakDb,
+  } as const;
 }
 
 export interface PlaylistDetailResult {
@@ -259,6 +280,7 @@ export async function getPlaylistDetail(
       coverImageId: effectiveTrackCoverColumn(activitySessions.coverImageId, tracks.coverImageId),
       originSessionTitle: activitySessions.title,
       position: playlistTracks.position,
+      analysis: memberAnalysisColumns(),
       trackOwnerUserId: tracks.ownerUserId,
       trackOwnerName: user.name,
       trackOwnerArtistName: listenerProfiles.artistName,

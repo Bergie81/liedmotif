@@ -1185,11 +1185,13 @@ export type MarkPlaylistPlayedResponse = z.infer<typeof markPlaylistPlayedRespon
 
 /** A playlist member: the track summary plus its 0-based slot in the user
  * order. `owner` is set only on a Shared reference — a foreign
- * track filed into the reader's playlist, always attributed. */
+ * track filed into the reader's playlist, always attributed. `blendAnalysis`
+ * follows the queue item's rule (null while `pending` or stale). */
 export const playlistMemberItemSchema = trackSummarySchema.extend({
   position: z.number().int().nonnegative(),
   originSessionTitle: z.string().max(MAX_SESSION_TITLE_LENGTH).nullable(),
   owner: loungePlaylistOwnerSchema.nullable(),
+  blendAnalysis: blendAnalysisSchema.nullable(),
 });
 export type PlaylistMemberItem = z.infer<typeof playlistMemberItemSchema>;
 

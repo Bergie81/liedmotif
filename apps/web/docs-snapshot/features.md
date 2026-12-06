@@ -210,7 +210,7 @@ Repeat the passage you love, without a gap. Turn it on with the **Loop a Part** 
 
 Looping buys nothing, and generation waits while it runs. The loop ends when you stop the music, jump away from the part, change track or change the vibe. The mini player shows "Looping a part".
 
-A track that's still streaming can't loop until its full audio is ready. Marks don't snap on a playlist, in the Lounge or in the Offline Library. A device reporting under 4 GB of memory can't use the tool.
+A track that's still streaming can't loop until its full audio is ready. Marks don't snap in the Offline Library. A device reporting under 4 GB of memory can't use the tool.
 
 ### Blending and Crossfades
 

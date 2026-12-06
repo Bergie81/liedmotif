@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { coverImages } from '@liedmotif/db';
+import { CURRENT_ANALYSIS_VERSION, getPlaylistResponseSchema } from '@liedmotif/shared';
 import {
   connectTestDb,
   createGenerationRequest,
@@ -304,5 +305,65 @@ describe.skipIf(skip)('membership routes', () => {
     ).json();
     expect(page2.data.items.map((i: { id: string }) => i.id)).toEqual([c]);
     expect(page2.data.nextCursor).toBeNull();
+  });
+});
+
+describe.skipIf(skip)('playlist detail carries blend analysis', () => {
+  async function setMeasured(trackId: string, version: number): Promise<void> {
+    await testDb.pool.query(
+      `update tracks set analysis_status = 'measured', analysis_version = $2,
+         bpm_estimate = 120, bpm_source = 'measured', bpm_confidence = 0.9,
+         head_beat_anchor_seconds = 0.25, head_beat_period_seconds = 0.5,
+         tail_beat_anchor_seconds = 170.25, tail_beat_period_seconds = 0.5,
+         lufs_integrated = -13, true_peak_db = -1.5
+       where id = $1`,
+      [trackId, version],
+    );
+  }
+
+  it('an analyzed member carries its beat grid and loudness; pending and outdated carry null', async () => {
+    const owner = await createUser(testDb.db);
+    holder.ownerUserId = owner;
+    const analyzed = await seedTrack(owner, 'analyzed');
+    const pending = await seedTrack(owner, 'pending');
+    const outdated = await seedTrack(owner, 'outdated');
+    const unavailable = await seedTrack(owner, 'unavailable');
+    await setMeasured(analyzed, CURRENT_ANALYSIS_VERSION);
+    await setMeasured(outdated, CURRENT_ANALYSIS_VERSION - 1);
+    await testDb.pool.query(
+      `update tracks set analysis_status = 'unavailable', analysis_version = $2 where id = $1`,
+      [unavailable, CURRENT_ANALYSIS_VERSION],
+    );
+    const created = await (await postJson(createPost, { name: 'Analyzed' })).json();
+    const playlistId = created.data.playlist.id as string;
+    await postJson(addPost, { playlistId, trackIds: [analyzed, pending, outdated, unavailable] });
+
+    const detail = getPlaylistResponseSchema.parse(
+      await (await getWith(detailGet, { playlistId })).json(),
+    );
+    if (!detail.ok) throw new Error('expected an ok detail response');
+    const byId = new Map(detail.data.items.map((item) => [item.id, item.blendAnalysis]));
+    expect(byId.get(analyzed)).toEqual({
+      version: CURRENT_ANALYSIS_VERSION,
+      status: 'complete',
+      bpm: 120,
+      bpmSource: 'measured',
+      bpmConfidence: 0.9,
+      headBeatAnchorSeconds: 0.25,
+      headBeatPeriodSeconds: 0.5,
+      tailBeatAnchorSeconds: 170.25,
+      tailBeatPeriodSeconds: 0.5,
+      integratedLufs: -13,
+      truePeakDb: -1.5,
+    });
+    expect(byId.get(pending)).toBeNull();
+    expect(byId.get(outdated)).toBeNull();
+    // As on the Session Queue, an analysis the host could not measure reports
+    // its status with no beat grid, so there is nothing to snap to.
+    expect(byId.get(unavailable)).toMatchObject({
+      status: 'unavailable',
+      headBeatAnchorSeconds: null,
+      tailBeatAnchorSeconds: null,
+    });
   });
 });

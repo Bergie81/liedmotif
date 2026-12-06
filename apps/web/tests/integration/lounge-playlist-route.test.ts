@@ -10,6 +10,7 @@ import {
   type TestDb,
 } from '@liedmotif/db/testing';
 import { addPlaylistTracks, createPlaylist, setPlaylistShared } from '@liedmotif/db';
+import { CURRENT_ANALYSIS_VERSION, getLoungePlaylistResponseSchema } from '@liedmotif/shared';
 
 // The visitor's playlist read: a foreign In-Lounge
 // playlist answers 200 with attribution; unknown, private, and revoked ids
@@ -87,6 +88,37 @@ describe.skipIf(skip)('GET /api/lounge/playlist', () => {
     expect(payload.data.owner.name).toBe('Mira Marlowe');
     expect(payload.data.items).toHaveLength(1);
     expect(payload.data.nextCursor).toBeNull();
+  });
+
+  it("carries the owner's Track analysis, so the visitor's loop snaps to its beat", async () => {
+    const { playlistId } = await seedShare('Night Bus');
+    await testDb.pool.query(
+      `update tracks set analysis_status = 'measured', analysis_version = $1,
+         bpm_estimate = 96, bpm_source = 'measured', bpm_confidence = 0.88,
+         head_beat_anchor_seconds = 0.1, head_beat_period_seconds = 0.625,
+         tail_beat_anchor_seconds = 150.1, tail_beat_period_seconds = 0.625,
+         lufs_integrated = -14, true_peak_db = -1`,
+      [CURRENT_ANALYSIS_VERSION],
+    );
+    holder.viewerUserId = await createUser(testDb.db);
+
+    const payload = getLoungePlaylistResponseSchema.parse(
+      await (await loungePlaylistGet(detailRequest(playlistId))).json(),
+    );
+    if (!payload.ok) throw new Error('expected an ok Lounge detail response');
+    expect(payload.data.items[0]?.blendAnalysis).toEqual({
+      version: CURRENT_ANALYSIS_VERSION,
+      status: 'complete',
+      bpm: 96,
+      bpmSource: 'measured',
+      bpmConfidence: 0.88,
+      headBeatAnchorSeconds: 0.1,
+      headBeatPeriodSeconds: 0.625,
+      tailBeatAnchorSeconds: 150.1,
+      tailBeatPeriodSeconds: 0.625,
+      integratedLufs: -14,
+      truePeakDb: -1,
+    });
   });
 
   it('answers one indistinguishable 404 for unknown, private, and revoked ids', async () => {
