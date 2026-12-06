@@ -344,11 +344,31 @@ export const PLAYLIST_OPTIONS_SCOPES = [
 /** Rows only a playlist the owner made and named can answer for. */
 const NAMED_PLAYLIST_ROW_IDS: readonly OptionsRowId[] = ['rename-playlist', 'delete-playlist'];
 
-export function playlistOptionsScopes(kind: PlaylistKind): readonly OptionsScopeSpec[] {
-  if (isOwnerNamedPlaylist(kind)) return PLAYLIST_OPTIONS_SCOPES;
+/** What only the Track's own owner can do to it, whichever Playlist it plays
+ *  from: absent on another owner's Track, never disabled. */
+const TRACK_OWNER_ROW_IDS: readonly OptionsRowId[] = [
+  'rename-track',
+  'download-track',
+  'delete-track',
+];
+
+/**
+ * The scopes for the listener's own playlist. `foreignTrack` marks a current
+ * Track another owner owns (a Shared reference): the playlist stays the
+ * listener's to curate, the Track stays its owner's.
+ */
+export function playlistOptionsScopes(
+  kind: PlaylistKind,
+  { foreignTrack = false }: { foreignTrack?: boolean } = {},
+): readonly OptionsScopeSpec[] {
+  const absent = [
+    ...(isOwnerNamedPlaylist(kind) ? [] : NAMED_PLAYLIST_ROW_IDS),
+    ...(foreignTrack ? TRACK_OWNER_ROW_IDS : []),
+  ];
+  if (absent.length === 0) return PLAYLIST_OPTIONS_SCOPES;
   return PLAYLIST_OPTIONS_SCOPES.map((scope) => ({
     ...scope,
-    rows: scope.rows.filter((row) => !NAMED_PLAYLIST_ROW_IDS.includes(row.id)),
+    rows: scope.rows.filter((row) => !absent.includes(row.id)),
   }));
 }
 
@@ -356,10 +376,8 @@ export function playlistOptionsScopes(kind: PlaylistKind): readonly OptionsScope
  *  writes — curation, naming, ending — and the downloads, which never widen.
  *  Absent for a visitor, never disabled (the member-invisible rule). */
 const OWNER_ONLY_PLAYLIST_ROW_IDS: readonly OptionsRowId[] = [
-  'rename-track',
-  'download-track',
+  ...TRACK_OWNER_ROW_IDS,
   'remove-from-playlist',
-  'delete-track',
   'rename-playlist',
   'playlist-cover',
   'download-playlist',

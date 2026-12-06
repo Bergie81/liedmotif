@@ -43,6 +43,10 @@ export interface PlayableTrack {
   /** True when the stored, tagged local final can be fetched from the download
    *  route — stricter than a playable stream pin; gates the Download Track row. */
   downloadable: boolean;
+  /** Another owner's Track, as its Playlist member's `owner` attribution says:
+   *  only that owner may rename, download or delete it. Absent on the
+   *  listener's own Tracks. */
+  foreign?: boolean;
   /** Pinned per-source audio paths — the deck source ladder. */
   assets: { final: string | null; stream: string | null };
   /** Generation-time blend identity (null = legacy → plain edge, always). */

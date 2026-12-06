@@ -275,6 +275,7 @@ export function PlaylistNowPlaying({
     <PlaylistOptions
       playlist={playlist}
       visitor={foreign}
+      foreignTrack={track?.foreign === true}
       coverImageId={coverId}
       track={optionsTrackOf(track)}
       lyricsAvailable={lyricsAvailable}

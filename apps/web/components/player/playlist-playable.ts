@@ -31,6 +31,7 @@ export function playlistTracksToPlayable(items: PlaylistMemberItem[]): PlayableT
         vocalMode: item.vocalMode,
         hasLyrics: item.hasLyrics,
         downloadable: item.downloadable,
+        foreign: item.owner !== null,
         // The deck ladder walks final → stream; a member whose download is
         // still in flight simply commits its stream pin.
         assets: {

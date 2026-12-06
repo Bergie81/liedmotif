@@ -30,6 +30,7 @@ import { PlayerOptionsSheet } from './player-options-sheet';
 export function PlaylistOptions({
   playlist,
   visitor = false,
+  foreignTrack = false,
   coverImageId,
   track,
   lyricsAvailable,
@@ -54,6 +55,9 @@ export function PlaylistOptions({
    *  visitor scope — owner rows absent, the way back leads to the Lounge view,
    *  and the cover is the owner's to manage, not the listener's. */
   visitor?: boolean;
+  /** The current Track is another owner's (a Shared reference in the
+   *  listener's own playlist): its owner's rows are absent. */
+  foreignTrack?: boolean;
   /** The current Track's art — the plate's thumb. */
   coverImageId: string | null;
   /** The current Track — null disables what needs one. */
@@ -182,7 +186,11 @@ export function PlaylistOptions({
           addToPlaylist: { disabled: track === null, onSelect: onAddTrackToPlaylist },
         }}
         leadRows={<OfflineMenuRow kind="playlist" id={playlist.id} />}
-        scopes={visitor ? visitorPlaylistOptionsScopes() : playlistOptionsScopes(playlist.kind)}
+        scopes={
+          visitor
+            ? visitorPlaylistOptionsScopes()
+            : playlistOptionsScopes(playlist.kind, { foreignTrack })
+        }
         actions={actions}
       />
     </>
