@@ -119,10 +119,9 @@ jobs:
 
     env:
       PLATFORM: linux/${{ matrix.arch }}
-      # ci.yml's worker-image job writes the amd64 scope from `main`; nothing
-      # writes the arm64 scope, so that leg builds cold. A cache written from a
-      # tag is visible only to that same tag, so this workflow reads and never
-      # writes. The scope carries every stage (`mode=max`), including the
+      # ci.yml writes both scopes from `main` (worker-image for amd64,
+      # worker-cache-arm64 for arm64). A cache written from a tag is visible
+      # only to that same tag, so this workflow reads and never writes. The scope carries every stage (`mode=max`), including the
       # `build` stage the web image copies from.
       CACHE_FROM: type=gha,scope=worker-${{ matrix.arch }}
       LABELS: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
