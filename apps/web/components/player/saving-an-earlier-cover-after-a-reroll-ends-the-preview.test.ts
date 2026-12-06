@@ -106,6 +106,14 @@ function historyTile(coverImageId: string): HTMLElement {
   return tile;
 }
 
+/**
+ * The history row renders before the status arrives, and Generate stays
+ * disabled until it does; the current cover's tile means it has landed.
+ */
+async function statusLoaded() {
+  await waitFor(() => historyTile(CURRENT));
+}
+
 async function rerollAndPickOlder() {
   render(
     h(SessionCoverSheet, {
@@ -116,7 +124,7 @@ async function rerollAndPickOlder() {
       coverImageId: CURRENT,
     }),
   );
-  await waitFor(() => expect(screen.queryByTestId('cover-history')).not.toBeNull());
+  await statusLoaded();
   await act(async () => {
     fireEvent.click(screen.getByTestId('cover-generate'));
   });
@@ -174,7 +182,7 @@ it('saving the fresh cover and then an earlier one does not bring the fresh one 
       coverImageId: CURRENT,
     }),
   );
-  await waitFor(() => expect(screen.queryByTestId('cover-history')).not.toBeNull());
+  await statusLoaded();
   await act(async () => {
     fireEvent.click(screen.getByTestId('cover-generate'));
   });
@@ -273,7 +281,7 @@ it('a reroll still running when an earlier cover is saved is previewed once it l
       coverImageId: CURRENT,
     }),
   );
-  await waitFor(() => expect(screen.queryByTestId('cover-history')).not.toBeNull());
+  await statusLoaded();
   await act(async () => {
     fireEvent.click(screen.getByTestId('cover-generate'));
   });

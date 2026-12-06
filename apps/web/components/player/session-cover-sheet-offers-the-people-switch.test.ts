@@ -75,7 +75,13 @@ async function renderSheet(status: SessionCoverStatusData = STATUS) {
       coverImageId: CURRENT,
     }),
   );
-  await waitFor(() => expect(api.getSessionCoverStatus).toHaveBeenCalled());
+  // The history row renders before the status arrives, and Generate stays
+  // disabled until it does; the current cover's tile means it has landed.
+  await waitFor(() =>
+    expect(
+      screen.getByTestId('cover-history').querySelector(`[data-cover-id="${CURRENT}"]`),
+    ).not.toBeNull(),
+  );
 }
 
 const generate = () => act(async () => fireEvent.click(screen.getByTestId('cover-generate')));
