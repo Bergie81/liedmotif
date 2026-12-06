@@ -86,6 +86,8 @@ const downloaded = () => audioRequests.map((request) => request.trackId);
 
 interface Deck {
   el: HTMLAudioElement;
+  /** A play() waits for the element to produce audio. */
+  readonly starting: boolean;
   start(): void;
   ended(): void;
 }
@@ -105,6 +107,9 @@ function script(el: HTMLAudioElement): Deck {
   el.load = () => undefined;
   return {
     el,
+    get starting() {
+      return pending != null;
+    },
     start() {
       paused = false;
       pending?.();
@@ -166,8 +171,11 @@ async function mount(source: PlayerControllerSource): Promise<Decks> {
   return decks;
 }
 
-/** The deck that holds a source. */
+/** The deck that holds a source: after a cut, the one waiting to play (the deck
+ * it left plays on until then). */
 function loaded(decks: Decks): Deck {
+  if (decks.a.starting) return decks.a;
+  if (decks.b.starting) return decks.b;
   if (decks.a.el.getAttribute('src')) return decks.a;
   if (decks.b.el.getAttribute('src')) return decks.b;
   throw new Error('no deck holds a source');

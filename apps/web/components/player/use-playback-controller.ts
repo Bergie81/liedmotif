@@ -495,10 +495,7 @@ export function usePlaybackController(
       committedKind: (deck) => rig.sources().committedKind(deck),
       // Every element (re)load leaves buffer mode first: the ladder walk must
       // be audible unless a buffer edge explicitly gates it again.
-      loadDeck: (deck, track) => {
-        rig.enterElementMode(deck);
-        return rig.sources().begin(deck, track);
-      },
+      loadDeck: (deck, track) => rig.load(deck, track),
       unloadDeck: (deck) => rig.unload(deck),
       nextTarget: () => resolveNextTarget(),
       startable: (track) => !expired(track),
@@ -569,12 +566,14 @@ export function usePlaybackController(
               // Every navigation that starts audio (Skip, Back, swipe, Reroll)
               // lands here, so the play intent follows what is audible.
               wantPlayRef.current = true;
+              rig.releaseRetiring();
               deadSourcesRef.current.clear();
               prefetchNext();
               patch({ status: 'playing', playIntentPending: false });
               if (freshStart) {
                 owedStartRef.current = null;
                 report('started', track, el.currentTime, wrapped);
+                publishPositionState();
               }
             }
           },
@@ -594,6 +593,7 @@ export function usePlaybackController(
             // `ready`: a live Play button, never a stuck
             // spinner or a phantom pause. A blocked resume keeps `paused`.
             wantPlayRef.current = false;
+            rig.releaseRetiring();
             if (freshStart) owedStartRef.current = { deck, track, queueWrapped: wrapped };
             patch({
               status: rejectedPlayFallbackStatus(freshStart),
@@ -603,7 +603,7 @@ export function usePlaybackController(
         );
       attempt(el.src);
     },
-    [patch, prefetchNext, report],
+    [patch, prefetchNext, publishPositionState, report],
   );
 
   /** Load `track` onto `deck` and hard-cut into it at its solo loudness (one
@@ -625,8 +625,7 @@ export function usePlaybackController(
       // buffer playing on this deck stops deliberately, the gate reopens, and
       // the pinned ladder re-runs. The buffer tier re-enters at the next
       // qualifying edge via the mixed bootstrap.
-      rig.enterElementMode(deck);
-      if (!rig.sources().begin(deck, track)) return false;
+      if (!rig.load(deck, track)) return false;
       parkedRef.current = null;
       owedStartRef.current = null;
       el.playbackRate = 1;
@@ -643,15 +642,33 @@ export function usePlaybackController(
     [committedSourcePatch, patch, playAndConfirm],
   );
 
-  /** Load track `idx` onto `deck` and hard-cut into it (explicit navigation and the
-   * cold-start entry; blend transitions go through the prepared-deck driver instead). */
+  /** The one hand-over of every cut (Skip, Back, a pick, the lock-screen
+   * controls, a restart, a natural end without a prepared deck): `track` loads
+   * on the deck that is not keeping the music playing and becomes the active
+   * deck at once, while the deck it leaves goes silent but plays on until the
+   * incoming deck plays (`playAndConfirm`). With the screen off, a phone stops
+   * the music the moment no media element plays. A restart is a cut to the
+   * other deck too. False when nothing about `track` can load. */
+  const handOver = useCallback(
+    (track: PlayableTrack, queueWrapped = false): boolean => {
+      const outgoing = rig.activeDeck;
+      const other: DeckId = outgoing === 'a' ? 'b' : 'a';
+      // A deck still waiting to play takes the next cut itself: the deck the
+      // previous cut left keeps playing until something plays.
+      const deck = rig.retiringDeck() === other || !rig.activeTrack() ? outgoing : other;
+      if (!cutOverTo(deck, track, queueWrapped)) return false;
+      if (deck !== outgoing) rig.retire(outgoing);
+      rig.carry(deck, track);
+      rig.activeDeck = deck;
+      return true;
+    },
+    [cutOverTo],
+  );
+
+  /** Hand over to track `idx` (explicit navigation and the cold-start entry;
+   * blend transitions go through the prepared-deck driver instead). */
   const playOnDeck = useCallback(
-    (
-      deck: DeckId,
-      idx: number,
-      shuffleTransition: ShuffleTransition = 'record',
-      queueWrapped = false,
-    ) => {
+    (idx: number, shuffleTransition: ShuffleTransition = 'record', queueWrapped = false) => {
       let track = cursor.tracks[idx];
       if (!track) return;
       // Every hard-cut start passes here: an expired Track is passed over for
@@ -668,22 +685,12 @@ export function usePlaybackController(
       }
 
       transitions().cancel();
-      const previousDeck = rig.activeDeck;
       const leaving = rig.activeTrack();
-      if (!cutOverTo(deck, track, queueWrapped)) return;
+      // The deck left behind carries no Track from here on, so its later
+      // `ended` can't report a spurious play.
+      if (!handOver(track, queueWrapped)) return;
 
-      cursor.traversal.commit(
-        rig.activeTrack()?.queueItemId ?? null,
-        track.queueItemId,
-        shuffleTransition,
-      );
-
-      // A hard cut abandons the deck we're leaving; stop it and forget its track
-      // so its later `ended` can't report a spurious play.
-      if (previousDeck !== deck) rig.unload(previousDeck);
-
-      rig.carry(deck, track);
-      rig.activeDeck = deck;
+      cursor.traversal.commit(leaving?.queueItemId ?? null, track.queueItemId, shuffleTransition);
       cursor.idx = idx;
       // A cut-over to a DIFFERENT track ends a loop pin (Back to previous, the
       // failure path); replaying the pinned track (loop restart, Back-restart)
@@ -710,10 +717,10 @@ export function usePlaybackController(
       });
     },
     [
-      cutOverTo,
       endPlayback,
       expired,
       explicitNextTarget,
+      handOver,
       patch,
       resolveNextTarget,
       setMediaMetadata,
@@ -786,12 +793,11 @@ export function usePlaybackController(
     cutOverTo(rig.activeDeck, track, false, parked.positionSeconds, parked.started);
   }, [cutOverTo]);
 
-  /** Play `idx` on the other deck, or stop and wait when no playable target exists. */
+  /** Play `idx`, or stop and wait when no playable target exists. */
   const playIndexOrWait = useCallback(
     (idx: number, shuffleTransition: ShuffleTransition = 'record', queueWrapped = false) => {
-      const other: DeckId = rig.activeDeck === 'a' ? 'b' : 'a';
       if (cursor.tracks[idx]) {
-        playOnDeck(other, idx, shuffleTransition, queueWrapped);
+        playOnDeck(idx, shuffleTransition, queueWrapped);
       } else if (cursor.tracks.some(expired)) {
         // Nothing arrives to replace an expired copy.
         endPlayback();
@@ -882,7 +888,7 @@ export function usePlaybackController(
       return;
     }
     if (cursor.tracks[cursor.idx]) {
-      playOnDeck(deck, cursor.idx);
+      playOnDeck(cursor.idx);
       return;
     }
     // Nothing buffered to start. Playback reports are what mark the session as
@@ -930,6 +936,7 @@ export function usePlaybackController(
     for (const deck of ['a', 'b'] as const) {
       rig.el(deck)?.pause();
     }
+    rig.releaseRetiring();
     // A buffer-carrying active deck records its exact offset (the source node
     // is one-shot: stop now, recreate at the offset on resume).
     rig.buffers().pause(rig.activeDeck);
@@ -1140,7 +1147,7 @@ export function usePlaybackController(
     userStartRef.current = true;
     const idx = cursor.tracks.findIndex((t) => t.queueItemId === track.queueItemId);
     if (idx >= 0) {
-      playOnDeck(rig.activeDeck, idx);
+      playOnDeck(idx);
       return;
     }
     transitions().cancel();
@@ -1152,13 +1159,13 @@ export function usePlaybackController(
       final: track.assets.final ?? `/api/audio/${track.trackId}?asset=final`,
       stream: track.assets.stream,
     };
-    if (!cutOverTo(rig.activeDeck, track)) {
+    if (!handOver(track)) {
       // A rewind starts no occurrence, so it must not lend its origin to the
       // blend handoff that follows.
       el.currentTime = 0;
       userStartRef.current = false;
     }
-  }, [cutOverTo, playOnDeck, transitions]);
+  }, [handOver, playOnDeck, transitions]);
 
   /** Step to the previous Track even mid-track — the cover swipe, whose preview
    * shows that Track, so a restart would contradict it. Falls back to a restart
@@ -1170,7 +1177,7 @@ export function usePlaybackController(
     if (traversal.mode === 'shuffle') {
       // Going back passes over expired offline copies in the same direction.
       const target = traversal.previous(cursor.tracks, current, expired);
-      if (target) playOnDeck(rig.activeDeck, target.idx, 'preserve');
+      if (target) playOnDeck(target.idx, 'preserve');
       else restart();
       return;
     }
@@ -1498,7 +1505,7 @@ export function usePlaybackController(
       // as soon as it exists. A hard cut on the active deck — never `advance`, which
       // would skip past the cursor's (possibly first, paid) track.
       if (wantPlayRef.current && !rig.activeTrack() && cursor.tracks[cursor.idx]) {
-        playOnDeck(rig.activeDeck, cursor.idx);
+        playOnDeck(cursor.idx);
       }
     },
     [
@@ -1656,7 +1663,7 @@ export function usePlaybackController(
       if (cursor.traversal.mode === 'loop-track') {
         applyLoopEvent({ type: 'exit' });
       }
-      playOnDeck(rig.activeDeck, idx);
+      playOnDeck(idx);
     },
     [applyLoopEvent, expired, patch, playOnDeck],
   );

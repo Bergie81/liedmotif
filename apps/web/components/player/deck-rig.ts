@@ -54,6 +54,9 @@ export class DeckRig {
   // ITS OWN track — not the (already-swapped) active deck during a crossfade. A
   // PREPARED deck carries no track until the handoff commits.
   private readonly tracks: Record<DeckId, PlayableTrack | null> = { a: null, b: null };
+  // The deck a cut left: silent, it plays on until the active deck plays, so
+  // the phone never sees a moment without playing media.
+  private retiring: DeckId | null = null;
   private engineInstance: PlayerEngine | null = null;
   // Each deck's pinned source-ladder walk (committed kind = source commit) —
   // owned by DeckSources; constructed once, reads elements live.
@@ -172,7 +175,10 @@ export class DeckRig {
     const graphApplied = this.engineInstance?.setMasterGain(volume) ?? false;
     for (const deck of ['a', 'b'] as const) {
       const el = this.el(deck);
-      if (el) el.volume = graphApplied ? 1 : volume;
+      // A retiring deck is silenced by its graph gain (the hard cut's), or by
+      // its element volume without a graph — never `muted`: a phone does not
+      // count muted media as playing.
+      if (el) el.volume = graphApplied ? 1 : deck === this.retiring ? 0 : volume;
     }
   }
 
@@ -253,10 +259,46 @@ export class DeckRig {
     this.engineInstance?.setDeckMediaAudible(deck, true);
   }
 
+  /** The deck a cut left, while it plays on silently. */
+  retiringDeck(): DeckId | null {
+    return this.retiring;
+  }
+
+  /** A cut leaves `deck`: it no longer carries a Track, and a deck still
+   * playing goes silent but plays on until `releaseRetiring`. */
+  retire(deck: DeckId): void {
+    this.tracks[deck] = null;
+    if (this.el(deck)?.paused !== false) {
+      this.unload(deck);
+      return;
+    }
+    this.retiring = deck;
+    this.applyOutputVolume();
+  }
+
+  /** The active deck plays: stop and unload the deck a cut left. */
+  releaseRetiring(): void {
+    if (this.retiring) this.unload(this.retiring);
+  }
+
+  /** Start `track`'s source ladder on `deck`, on its element. */
+  load(deck: DeckId, track: PlayableTrack): boolean {
+    this.enterElementMode(deck);
+    this.forgetRetiring(deck);
+    return this.sources().begin(deck, track);
+  }
+
   /** Stop + unload a deck (buffer source, gate, element, ladder, track ref). */
   unload(deck: DeckId): void {
     this.enterElementMode(deck);
     this.sources().unload(deck);
     this.tracks[deck] = null;
+    this.forgetRetiring(deck);
+  }
+
+  private forgetRetiring(deck: DeckId): void {
+    if (this.retiring !== deck) return;
+    this.retiring = null;
+    this.applyOutputVolume();
   }
 }

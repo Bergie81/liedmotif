@@ -186,7 +186,12 @@ export function useSectionLoop(depsRef: RefObject<SectionLoopDeps | null>): Sect
   const onDeckEnteredElement = useCallback(
     (deck: DeckId) => {
       const deps = depsRef.current;
-      if (!deps || !region() || deck !== deps.activeDeck()) return;
+      if (!deps) return;
+      // Only the carrier under a looping buffer loops; the deck a cut left
+      // enters its element once it is no longer the active deck.
+      const el = deps.deckEl(deck);
+      if (el) el.loop = false;
+      if (!region() || deck !== deps.activeDeck()) return;
       forgetRegion(deck);
     },
     [depsRef, forgetRegion, region],
