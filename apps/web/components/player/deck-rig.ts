@@ -57,6 +57,9 @@ export class DeckRig {
   // The deck a cut left: silent, it plays on until the active deck plays, so
   // the phone never sees a moment without playing media.
   private retiring: DeckId | null = null;
+  // How many times each deck was loaded: a play settling after a later load
+  // of the same Track on the same deck belongs to the earlier load.
+  private readonly loads: Record<DeckId, number> = { a: 0, b: 0 };
   // Each deck's rewind waiting for its `seeked`, dropped when the deck loads
   // or unloads first.
   private readonly rewinds: Record<DeckId, (() => void) | null> = { a: null, b: null };
@@ -284,6 +287,9 @@ export class DeckRig {
     }
     this.retiring = deck;
     this.applyOutputVolume();
+    // Without a graph only `volume` silences a deck, and iOS ignores it: a
+    // deck that would stay audible stops at once.
+    if (!this.graphActive() && this.el(deck)?.volume !== 0) this.unload(deck);
   }
 
   /** The active deck plays: stop and unload the deck a cut left. */
@@ -297,6 +303,12 @@ export class DeckRig {
     const el = this.el(deck);
     if (!el) return;
     this.dropRewind(deck);
+    // A stream of unknown length cannot seek, and its seek would never fire
+    // `seeked`: such a deck is never pre-rolled, so it is still at its start.
+    if (!Number.isFinite(el.duration)) {
+      onRewound();
+      return;
+    }
     const rewound = () => {
       this.rewinds[deck] = null;
       onRewound();
@@ -308,10 +320,16 @@ export class DeckRig {
 
   /** Start `track`'s source ladder on `deck`, on its element. */
   load(deck: DeckId, track: PlayableTrack): boolean {
+    this.loads[deck] += 1;
     this.enterElementMode(deck);
     this.forgetRetiring(deck);
     this.dropRewind(deck);
     return this.sources().begin(deck, track);
+  }
+
+  /** How many times `deck` was loaded. */
+  loadCount(deck: DeckId): number {
+    return this.loads[deck];
   }
 
   /** Stop + unload a deck (buffer source, gate, element, ladder, track ref). */

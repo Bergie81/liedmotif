@@ -249,7 +249,8 @@ export class EdgeTransitions {
   private tick(el: HTMLAudioElement, startSeconds: number, silent: boolean): void {
     const position = this.outClock(this.host.activeDeck(), el).positionSeconds;
     let prep = this.prep;
-    if (prep && !this.host.startable(prep.track)) {
+    // A fade prepared while the fade was on never starts once it is off.
+    if (prep && (!this.host.startable(prep.track) || (silent && !prep.silent))) {
       this.cancel();
       prep = null;
     }
@@ -412,8 +413,14 @@ export class EdgeTransitions {
    * edges (incl. the runtime degrades) stay `ready` and fire from the
    * timeupdate threshold. */
   private scheduleEdge(prep: Preparation): void {
-    // A silent pre-roll has no fade to arm: it starts from the tick.
-    if (prep.silent) return;
+    // A silent pre-roll has no fade to arm: it starts from the tick, or now
+    // when the deck got ready past its start, as the outgoing end may come
+    // before the next tick.
+    if (prep.silent) {
+      const outEl = this.host.deckEl(this.host.activeDeck());
+      if (outEl && !outEl.paused) this.onSilentTimeUpdate(outEl);
+      return;
+    }
     if (this.bufferCandidate(prep)) {
       this.beginBufferDecodeWait(prep);
       return;
@@ -690,6 +697,9 @@ export class EdgeTransitions {
       this.cancel();
       return;
     }
+    // A stream of unknown length cannot seek back to its start: it waits at
+    // 0, and the end cuts to it there.
+    if (!Number.isFinite(el.duration)) return;
     el.play().catch(() => {
       if (this.prep === prep && prep.state === 'scheduled') {
         this.fail(prep, { type: 'start-rejected' });

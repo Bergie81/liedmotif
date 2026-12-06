@@ -442,9 +442,14 @@ export function usePlaybackController(
       reportStart: boolean,
       queueWrapped = false,
     ) => {
-      // A Track waiting for the connection has silenced the play begun before.
+      // A Track waiting for the connection has silenced the play begun before,
+      // and a later load of the same Track on this deck owns its own play.
+      const load = rig.loadCount(deck);
       const stillCurrent = () =>
-        rig.activeDeck === deck && rig.deckTrack(deck) === track && parkedRef.current == null;
+        rig.activeDeck === deck &&
+        rig.deckTrack(deck) === track &&
+        rig.loadCount(deck) === load &&
+        parkedRef.current == null;
       const owed = owedStartRef.current;
       const owesStart = !reportStart && owed?.deck === deck && owed.track === track;
       const freshStart = reportStart || owesStart;
@@ -544,6 +549,8 @@ export function usePlaybackController(
         currentInCuratedPlaylist: track.inCuratedPlaylist,
         status: 'playing',
         playIntentPending: false,
+        // A cut is not an edge: no tier is shown for it.
+        ...(cut ? { activeEdgeTier: null } : {}),
         ...committedSourcePatch(deck),
       });
     },
@@ -581,6 +588,8 @@ export function usePlaybackController(
   /** The Track the prepared deck loads: the blend's target with the fade on;
    * with it off, what the natural end plays, pre-rolled silently. */
   const transitionTarget = useCallback((): QueueTarget | null => {
+    // The other deck is still keeping the music playing for a cut.
+    if (rig.retiringDeck()) return null;
     if (rig.blendActive()) return resolveNextTarget();
     if (sectionLoopRegion()) return null;
     const target = naturalEndTarget();

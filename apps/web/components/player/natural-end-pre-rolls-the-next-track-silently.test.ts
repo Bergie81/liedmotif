@@ -22,7 +22,10 @@ import {
 } from '@/tests/helpers/scripted-decks';
 import type { SessionQueueSnapshot } from './use-session-queue';
 
-const settings = vi.hoisted(() => ({ blendEnabled: false }));
+const settings = vi.hoisted(() => ({
+  blendEnabled: false,
+  save: async (): Promise<unknown> => ({ ok: true, data: {} }),
+}));
 const reportPlayback = vi.fn();
 
 vi.mock('@/lib/http/api-client', async (importOriginal) => {
@@ -37,7 +40,7 @@ vi.mock('@/lib/http/api-client', async (importOriginal) => {
       ok: true,
       data: { blendEnabled: settings.blendEnabled, crossfadeSeconds: 6 },
     })),
-    updatePlaybackSettings: vi.fn(async () => ({ ok: true, data: {} })),
+    updatePlaybackSettings: vi.fn(() => settings.save()),
   };
 });
 
@@ -132,6 +135,7 @@ async function boundary(
 
 beforeEach(() => {
   settings.blendEnabled = false;
+  settings.save = async () => ({ ok: true, data: {} });
   graph = installFakeAudioGraph();
   // No early download reaches the server: decks load the Track's server audio.
   vi.stubGlobal(
@@ -213,15 +217,56 @@ describe('a natural end with the fade off', () => {
     const { a, b } = player.decks;
 
     // The first position report comes after the pre-roll point (a seek near
-    // the end), and the next Track takes a moment to load.
+    // the end), and the next Track takes a moment to load. The outgoing end
+    // may be the next event: the pre-roll starts as soon as the deck is ready.
     await player.step(async () => {
       a.tick(TRACK_SECONDS - 1.5);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await player.step(() => b.ready());
-    await player.step(() => a.tick(TRACK_SECONDS - 1));
     expect(b.starting).toBe(true);
     await player.step(() => b.start());
+
+    await endInto(player, a, b, 't2');
+  });
+
+  it('cuts without a pre-roll to a next Track that cannot seek back to its start', async () => {
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    // A stream of unknown length: the browser cannot seek it back to 0.
+    Object.defineProperty(b.el, 'duration', { get: () => Infinity, configurable: true });
+    await player.step(() => a.tick(TRACK_SECONDS - 8));
+    await player.step(() => b.ready());
+    await player.step(() => a.tick(TRACK_SECONDS - 1));
+    expect(b.starting).toBe(false);
+
+    await player.step(() => a.end(), { gap: true });
+    expect(b.starting).toBe(true);
+    expect(b.el.currentTime).toBe(0);
+    await player.step(() => b.start());
+    expect(player.api().currentTrack?.trackId).toBe('t2');
+    expect(graph.gain(b.el)).toBeGreaterThan(0);
+  });
+
+  it('never fades into a Track prepared while a fade that did not save was on', async () => {
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    let answer: (result: unknown) => void = () => {};
+    settings.save = () => new Promise((resolve) => (answer = resolve));
+    await player.step(() => player.api().toggleBlend());
+    await player.step(() => a.tick(TRACK_SECONDS - 12));
+    expect(b.trackId).toBe('t2');
+    await player.step(() => b.ready());
+
+    // The save fails: the fade is off again.
+    await player.step(() =>
+      answer({ ok: false, error: { code: 'internal', message: 'down', retryable: true } }),
+    );
+    await player.step(() => a.tick(TRACK_SECONDS - 1));
+    if (!b.starting) await player.step(() => b.ready());
+    await player.step(() => b.start());
+    expect(graph.gain(b.el)).toBe(0);
+    expect(player.api().currentTrack?.trackId).toBe('t1');
 
     await endInto(player, a, b, 't2');
   });
@@ -312,5 +357,27 @@ describe('a natural end with the fade on', () => {
     await player.step(() => a.end());
     expect(b.seeking).toBe(false);
     expect(b.el.currentTime).toBe(6);
+  });
+
+  it('turned off, its next cut clears the blend tier it showed', async () => {
+    settings.blendEnabled = true;
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    await player.step(() => a.tick(TRACK_SECONDS - 12));
+    await player.step(() => b.ready());
+    await player.step(() => a.tick(TRACK_SECONDS - 6));
+    await player.step(() => b.start());
+    await player.step(() => a.end());
+    expect(player.api().activeEdgeTier).not.toBeNull();
+
+    await player.step(() => player.api().toggleBlend());
+    await player.step(() => b.tick(TRACK_SECONDS - 8));
+    await player.step(() => a.ready());
+    await player.step(() => b.tick(TRACK_SECONDS - 1));
+    await player.step(() => a.start());
+    await player.step(() => b.end());
+    await player.step(() => a.seeked());
+    expect(player.api().currentTrack?.trackId).toBe('t3');
+    expect(player.api().activeEdgeTier).toBeNull();
   });
 });

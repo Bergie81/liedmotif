@@ -15,6 +15,7 @@ import {
   scriptedSessionSnapshot,
   scriptedTrack,
   stubLockScreen,
+  TRACK_SECONDS,
   type FakeAudioGraph,
   type ScriptedDeck,
   type ScriptedPlayer,
@@ -161,6 +162,23 @@ describe('Back', () => {
     expect(incoming.el.currentTime).toBe(0);
   });
 
+  it('twice before the restart plays keeps the outgoing deck playing', async () => {
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    await player.step(() => a.tick(20));
+
+    await player.step(() => player.api().back());
+    // At the restart's start, Back finds no earlier Track and restarts again.
+    await player.step(() => player.api().back());
+    expect(a.playing).toBe(true);
+    expect(player.api().status).toBe('playing');
+    expect(player.starting('t1')).toBe(b);
+
+    await player.step(() => b.start());
+    expect(a.trackId).toBeNull();
+    expect(player.api().currentTrack?.trackId).toBe('t1');
+  });
+
   it('near the start goes to the earlier Track', async () => {
     const player = await playingPlaylist();
     await player.step(() => player.api().skip());
@@ -168,6 +186,22 @@ describe('Back', () => {
 
     await player.step(() => player.api().back());
     await expectHandOver(player, b, 't1');
+  });
+});
+
+describe('a seek on the incoming Track before it plays', () => {
+  it('prepares nothing on the deck still keeping the music playing', async () => {
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    await player.step(() => player.api().skip());
+    await player.step(() => b.ready());
+    // As in a browser, an element whose play() waits is no longer paused.
+    Object.defineProperty(b.el, 'paused', { get: () => false, configurable: true });
+
+    await player.step(() => player.api().seekTo(TRACK_SECONDS - 3));
+    await player.step(() => b.tick(TRACK_SECONDS - 3));
+    expect(a.playing).toBe(true);
+    expect(a.trackId).toBe('t1');
   });
 });
 
@@ -281,6 +315,19 @@ describe('without an audio graph', () => {
     await player.step(() => b.start());
     expect(a.trackId).toBeNull();
     expect(a.el.volume).toBe(1);
+  });
+});
+
+describe('without an audio graph, where volume cannot change (iOS)', () => {
+  it('stops the outgoing deck at once rather than let it be heard', async () => {
+    removeFakeAudioGraph();
+    const player = await playingPlaylist();
+    const { a, b } = player.decks;
+    Object.defineProperty(a.el, 'volume', { get: () => 1, set: () => {}, configurable: true });
+
+    await player.step(() => player.api().skip(), { gap: true });
+    expect(a.playing).toBe(false);
+    expect(player.starting('t2')).toBe(b);
   });
 });
 
