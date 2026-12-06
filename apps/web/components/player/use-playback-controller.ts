@@ -694,6 +694,9 @@ export function usePlaybackController(
    * other deck too. False when nothing about `track` can load. */
   const handOver = useCallback(
     (track: PlayableTrack, queueWrapped = false): boolean => {
+      // A cut ends a Section loop, a restart of the looped Track too: the
+      // incoming deck plays its element from the start.
+      clearSectionLoop();
       const outgoing = rig.activeDeck;
       const other: DeckId = outgoing === 'a' ? 'b' : 'a';
       // A deck still waiting to play takes the next cut itself: the deck the
@@ -705,7 +708,7 @@ export function usePlaybackController(
       rig.activeDeck = deck;
       return true;
     },
-    [cutOverTo],
+    [clearSectionLoop, cutOverTo],
   );
 
   /** Hand over to track `idx` (explicit navigation and the cold-start entry;

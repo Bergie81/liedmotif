@@ -446,6 +446,22 @@ describe('ending a loop', () => {
     expect(decks.a.el.loop).toBe(false);
   });
 
+  it('a restart ends it, and the Track plays again from its start', async () => {
+    await mountPlaying();
+    await looping();
+    await act(async () => api.restart());
+    expect(region()).toBeNull();
+    expect(api.currentTrack?.trackId).toBe('t1');
+    expect(api.getPlaybackSample().positionSeconds).toBe(0);
+  });
+
+  it('a Queue tap on the looped Track ends it', async () => {
+    await mountPlaying();
+    await looping();
+    await act(async () => api.playQueueItem('t1'));
+    expect(region()).toBeNull();
+  });
+
   it('a seek inside the region keeps it', async () => {
     await mountPlaying();
     await looping();
