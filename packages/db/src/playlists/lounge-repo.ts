@@ -16,6 +16,7 @@ import type { Database } from '../client';
 import { effectiveTrackCoverColumn } from '../covers/effective-track-cover';
 import { trackSummaryColumns } from '../generation/feedback-repo';
 import { decodeKeysetCursor, encodeKeysetCursor } from '../generation/keyset-cursor';
+import { trackAnalysisColumns } from '../generation/track-analysis-columns';
 import {
   activitySessions,
   generationRequests,
@@ -56,7 +57,6 @@ import {
 } from './playlist-summary-columns';
 import {
   afterPlaylistPosition,
-  memberAnalysisColumns,
   type PlaylistMemberTrack,
   type PlaylistSummary,
 } from './playlist-reads';
@@ -322,7 +322,7 @@ export async function getLoungePlaylistDetail(
       coverImageId: effectiveTrackCoverColumn(activitySessions.coverImageId, tracks.coverImageId),
       originSessionTitle: activitySessions.title,
       position: playlistTracks.position,
-      analysis: memberAnalysisColumns(),
+      analysis: trackAnalysisColumns(),
       trackOwnerUserId: tracks.ownerUserId,
       trackOwnerName: user.name,
       trackOwnerArtistName: listenerProfiles.artistName,

@@ -38,6 +38,7 @@ import { trackHasLyricsColumn } from './lyrics-repo';
 import { queueItemRequestEdge } from './queue-request-edge';
 import { sessionDurationColumns } from './session-duration-repo';
 import { notUnbilledRefusal } from './sessions-repo';
+import { trackAnalysisColumns } from './track-analysis-columns';
 import {
   activitySessions,
   activitySessionQueueItems,
@@ -406,17 +407,7 @@ async function selectQueueItems(
       vocalMode: tracks.vocalMode,
       hasLyrics: trackHasLyricsColumn(),
       assetFlags: trackAssetFlagsColumn(),
-      analysisStatus: tracks.analysisStatus,
-      analysisVersion: tracks.analysisVersion,
-      bpmEstimate: tracks.bpmEstimate,
-      bpmSource: tracks.bpmSource,
-      bpmConfidence: tracks.bpmConfidence,
-      headBeatAnchorSeconds: tracks.headBeatAnchorSeconds,
-      headBeatPeriodSeconds: tracks.headBeatPeriodSeconds,
-      tailBeatAnchorSeconds: tracks.tailBeatAnchorSeconds,
-      tailBeatPeriodSeconds: tracks.tailBeatPeriodSeconds,
-      lufsIntegrated: tracks.lufsIntegrated,
-      truePeakDb: tracks.truePeakDb,
+      analysis: trackAnalysisColumns(),
       targetBpm: generationRequests.targetBpm,
       targetKey: generationRequests.targetKey,
       styleRevision: generationRequests.styleRevision,
@@ -434,7 +425,7 @@ async function selectQueueItems(
     vibeSwitchSetAside: row.vibeSwitchSetAside,
     trackId: row.trackId,
     track:
-      row.trackId && row.trackStatus
+      row.trackId && row.trackStatus && row.analysis
         ? {
             id: row.trackId,
             title: row.trackTitle,
@@ -452,19 +443,7 @@ async function selectQueueItems(
             hasPlayableAudio: row.assetFlags?.playable ?? false,
             hasFinalAsset: row.assetFlags?.final ?? false,
             hasStreamAsset: row.assetFlags?.stream ?? false,
-            analysis: {
-              analysisStatus: row.analysisStatus ?? 'pending',
-              analysisVersion: row.analysisVersion,
-              bpmEstimate: row.bpmEstimate,
-              bpmSource: row.bpmSource,
-              bpmConfidence: row.bpmConfidence,
-              headBeatAnchorSeconds: row.headBeatAnchorSeconds,
-              headBeatPeriodSeconds: row.headBeatPeriodSeconds,
-              tailBeatAnchorSeconds: row.tailBeatAnchorSeconds,
-              tailBeatPeriodSeconds: row.tailBeatPeriodSeconds,
-              lufsIntegrated: row.lufsIntegrated,
-              truePeakDb: row.truePeakDb,
-            },
+            analysis: row.analysis,
           }
         : null,
     targetBpm: row.targetBpm,

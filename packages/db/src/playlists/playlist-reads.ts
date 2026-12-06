@@ -7,6 +7,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 
 import type { TrackAnalysisFields } from '@liedmotif/shared';
 import type { Database } from '../client';
 import { effectiveTrackCoverColumn } from '../covers/effective-track-cover';
+import { trackAnalysisColumns } from '../generation/track-analysis-columns';
 import {
   activitySessions,
   generationRequests,
@@ -223,23 +224,6 @@ export interface PlaylistMemberTrack extends OwnedTrackSummary {
   analysis: TrackAnalysisFields;
 }
 
-/** The track analysis a member read selects, grouped as `analysis`. */
-export function memberAnalysisColumns() {
-  return {
-    analysisStatus: tracks.analysisStatus,
-    analysisVersion: tracks.analysisVersion,
-    bpmEstimate: tracks.bpmEstimate,
-    bpmSource: tracks.bpmSource,
-    bpmConfidence: tracks.bpmConfidence,
-    headBeatAnchorSeconds: tracks.headBeatAnchorSeconds,
-    headBeatPeriodSeconds: tracks.headBeatPeriodSeconds,
-    tailBeatAnchorSeconds: tracks.tailBeatAnchorSeconds,
-    tailBeatPeriodSeconds: tracks.tailBeatPeriodSeconds,
-    lufsIntegrated: tracks.lufsIntegrated,
-    truePeakDb: tracks.truePeakDb,
-  } as const;
-}
-
 export interface PlaylistDetailResult {
   playlist: PlaylistSummary;
   items: PlaylistMemberTrack[];
@@ -280,7 +264,7 @@ export async function getPlaylistDetail(
       coverImageId: effectiveTrackCoverColumn(activitySessions.coverImageId, tracks.coverImageId),
       originSessionTitle: activitySessions.title,
       position: playlistTracks.position,
-      analysis: memberAnalysisColumns(),
+      analysis: trackAnalysisColumns(),
       trackOwnerUserId: tracks.ownerUserId,
       trackOwnerName: user.name,
       trackOwnerArtistName: listenerProfiles.artistName,
