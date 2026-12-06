@@ -291,6 +291,20 @@ describe('the next Track downloaded early (Playlist)', () => {
     expect(downloaded()).toEqual(['t2']);
   });
 
+  it('keeps the next download when the listener restarts the current Track', async () => {
+    const decks = await playingFrom(playlist(['t1', 't2', 't3']));
+    decks.a.el.currentTime = 20;
+
+    await act(async () => api.back());
+    await act(async () => loaded(decks).start());
+    expect(api.currentTrack?.trackId).toBe('t1');
+    expect(downloaded()).toEqual(['t2']);
+
+    server = 'down';
+    await playToEnd(decks);
+    expect(await playing(decks)).toBe('memory: audio t2');
+  });
+
   it('downloads the Track Shuffle plays next', async () => {
     const decks = await playingFrom(playlist(['t1', 't2', 't3', 't4', 't5', 't6']));
 

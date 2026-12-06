@@ -29,6 +29,8 @@ export interface DeckLifecyclePorts {
   blendActive(): boolean;
   crossfadeSeconds(): number;
   wantPlay(): boolean;
+  /** How many times the listener has paused. */
+  pauses(): number;
   report(
     type: PlaybackReportType,
     track: PlayableTrack | null,
@@ -161,13 +163,14 @@ export function bindDeckLifecycle(
     // Every Track after this one would fail the same way while the connection
     // is gone: the server, not the browser's error code, says which it is.
     const positionSeconds = el.currentTime;
+    const pauses = ports.pauses();
     void ports.connectionGone().then((gone) => {
       // A load or navigation since then owns the deck.
       if (ports.activeDeck() !== deck || ports.deckTrack(deck) !== track || el.error == null) {
         return;
       }
       // A listener who paused meanwhile keeps the Track: their Play decides.
-      if (gone || !ports.wantPlay()) {
+      if (gone || ports.pauses() !== pauses) {
         ports.waitForConnection(positionSeconds);
         return;
       }

@@ -197,9 +197,11 @@ export function usePlaybackController(
   const statusRef = useRef<PlayerStatus>('loading');
   const waitingForConnectionRef = useRef(false);
   // Set while the active deck silently keeps a Track whose audio could not
-  // load with the connection gone: where that Track continues. Cleared once a
-  // load starts again.
-  const parkedRef = useRef<{ positionSeconds: number } | null>(null);
+  // load with the connection gone: where that Track continues, and whether its
+  // start was already reported. Cleared once a load starts again.
+  const parkedRef = useRef<{ positionSeconds: number; started: boolean } | null>(null);
+  // Counts Pauses, so a decision that waited on the server sees one made meanwhile.
+  const pausesRef = useRef(0);
   const playIntentPendingRef = useRef<boolean>(initial?.autoplay ?? false);
   // The previous poll's armed-switch flag: the cutover triggers on its falling
   // edge (armed → cleared), exactly once per switch-now Change Vibe.
@@ -606,10 +608,16 @@ export function usePlaybackController(
 
   /** Load `track` onto `deck` and hard-cut into it at its solo loudness (one
    * atomic engine call — a separate gain step would be cancelled by the cut).
-   * From `startSeconds` past 0 the Track continues the listening it began
-   * before, so it reports no fresh start. */
+   * A Track that `continues` the listening it began before reports no fresh
+   * start. */
   const cutOverTo = useCallback(
-    (deck: DeckId, track: PlayableTrack, queueWrapped = false, startSeconds = 0) => {
+    (
+      deck: DeckId,
+      track: PlayableTrack,
+      queueWrapped = false,
+      startSeconds = 0,
+      continues = startSeconds > 0,
+    ) => {
       const el = rig.el(deck);
       const engine = rig.ensureEngine();
       if (!el) return false;
@@ -623,7 +631,7 @@ export function usePlaybackController(
       owedStartRef.current = null;
       el.playbackRate = 1;
       if (startSeconds > 0) el.currentTime = startSeconds;
-      playAndConfirm(deck, el, track, startSeconds === 0, queueWrapped);
+      playAndConfirm(deck, el, track, !continues, queueWrapped);
       engine?.hardCut(deck, soloLoudnessGainDb(loudnessOf(track)));
       // A hard cut is not an edge, and the fresh ladder walk has no committed
       // source yet: clear the tier readout AND the committed-source state here
@@ -661,6 +669,7 @@ export function usePlaybackController(
 
       transitions().cancel();
       const previousDeck = rig.activeDeck;
+      const leaving = rig.activeTrack();
       if (!cutOverTo(deck, track, queueWrapped)) return;
 
       cursor.traversal.commit(
@@ -687,8 +696,8 @@ export function usePlaybackController(
       // sequential advance must never let three decoded finals accumulate).
       rig.buffers().retainOnly([track.trackId, resolveNextTarget()?.track.trackId]);
       // A download for where the cursor was is no longer wanted; the next
-      // Track's starts once this one plays.
-      rig.prefetch.want(track, null);
+      // Track's starts once this one plays. A restart keeps its next.
+      if (leaving?.trackId !== track.trackId) rig.prefetch.want(track, null);
       // `status: 'playing'` + the `started` report land in `playAndConfirm` once
       // playback actually starts; the track identity is current the moment the
       // deck carries it.
@@ -755,7 +764,7 @@ export function usePlaybackController(
       // The silent deck still carries the Track: Skip, the Queue poll and the
       // retry all read it from there.
       rig.carry(deck, track);
-      parkedRef.current = { positionSeconds };
+      parkedRef.current = { positionSeconds, started: positionSeconds > 0 };
       patch({
         ...(wantPlayRef.current
           ? { status: 'waiting', waitingForConnection: true, playIntentPending: true }
@@ -774,7 +783,7 @@ export function usePlaybackController(
     const parked = parkedRef.current;
     const track = rig.activeTrack();
     if (!parked || !track || !wantPlayRef.current) return;
-    cutOverTo(rig.activeDeck, track, false, parked.positionSeconds);
+    cutOverTo(rig.activeDeck, track, false, parked.positionSeconds, parked.started);
   }, [cutOverTo]);
 
   /** Play `idx` on the other deck, or stop and wait when no playable target exists. */
@@ -912,6 +921,7 @@ export function usePlaybackController(
 
   const pause = useCallback(() => {
     wantPlayRef.current = false;
+    pausesRef.current += 1;
     // A prepared/armed transition cannot survive a pause: its fade would run
     // against paused elements. Cancel it; resume re-prepares from timeupdate.
     // A live loop pin survives the pause; only its lease can lapse by TTL.
@@ -987,7 +997,7 @@ export function usePlaybackController(
       } else {
         el.currentTime = target;
       }
-      if (parkedRef.current) parkedRef.current = { positionSeconds: target };
+      if (parkedRef.current) parkedRef.current = { ...parkedRef.current, positionSeconds: target };
 
       // Keep server-side resume honest without waiting for the 5 s tick, and
       // land the OS slider now instead of letting it drift until then — from
@@ -1233,6 +1243,7 @@ export function usePlaybackController(
       blendActive: () => rig.blendActive(),
       crossfadeSeconds: () => effectiveCrossfadeSeconds(),
       wantPlay: () => wantPlayRef.current,
+      pauses: () => pausesRef.current,
       report,
       advance,
       // A dead source EXITS a loop too: an automatic

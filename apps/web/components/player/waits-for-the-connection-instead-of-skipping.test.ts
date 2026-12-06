@@ -454,6 +454,18 @@ describe('a Track whose audio cannot load with the connection gone (Playlist)', 
     expect(loadedTrackId(decks)).toBe('t2');
   });
 
+  it('passes over missing audio a listener skipped to while paused', async () => {
+    const decks = await playingPlaylist();
+    await act(async () => api.toggle());
+    expect(api.status).toBe('paused');
+
+    await act(async () => api.skip());
+    expect(loadedTrackId(decks)).toBe('t2');
+    await failLoaded(decks);
+
+    expect(loadedTrackId(decks)).toBe('t3');
+  });
+
   it('waits when the server answers that it cannot serve', async () => {
     const decks = await playingPlaylist();
     await act(async () => decks.a.ended());
@@ -535,6 +547,22 @@ describe('the waiting Track on a Session', () => {
     expect(api.status).toBe('waiting');
     expect(api.waitingForConnection).toBe(true);
     expect(api.currentTrack?.trackId).toBe('t2');
+  });
+
+  it('reports the start of a Track that never played, after a seek made while it waited', async () => {
+    const decks = await playingSession();
+    setOnline(false);
+    await failLoaded(decks);
+    const starts = () =>
+      reportPlayback.mock.calls.filter(([body]) => (body as { type: string }).type === 'started');
+    const before = starts().length;
+
+    await act(async () => api.seekTo(10));
+    await act(async () => setOnline(true));
+    await act(async () => loaded(decks)!.start());
+
+    expect(api.currentTrack?.trackId).toBe('t2');
+    expect(starts()).toHaveLength(before + 1);
   });
 
   it('reports the failure of audio gone from a server that answers', async () => {

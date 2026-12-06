@@ -91,6 +91,7 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
     blendActive: () => true,
     crossfadeSeconds: () => 6,
     wantPlay: () => true,
+    pauses: () => 0,
     report: vi.fn(),
     advance: vi.fn(),
     advanceOffFailure: vi.fn(),
