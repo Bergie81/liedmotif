@@ -5,7 +5,7 @@
 // switching tab must not change what the picker shows.
 
 import { createElement as h } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CostComparisonData, ListeningStatsData } from '@liedmotif/shared';
 import { fetchCostComparison, fetchListeningStats } from '@/lib/http/api-client';
@@ -49,5 +49,39 @@ describe('StatsTabs for the Admin', () => {
     expect(screen.getByRole('button', { name: '7 Days' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
+  });
+});
+
+// The label names the period of the figures beneath it. While a new period
+// loads, or after it failed, those figures are not on screen, so neither is
+// their label: it must never name another period than the picker.
+describe('StatsTabs period label', () => {
+  const LABEL = 'All Time · UTC';
+
+  it('leaves while a new period loads and names it once it lands', async () => {
+    let land: (value: unknown) => void = () => {};
+    vi.mocked(fetchListeningStats).mockReturnValueOnce(
+      new Promise((resolve) => (land = resolve)) as never,
+    );
+    render(h(StatsTabs, { listening, costs: null }));
+    expect(screen.getByText(LABEL)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
+    expect(screen.queryByText(LABEL)).toBeNull();
+
+    land({ ok: true, data: { range: '7d', from: null, timezone: 'UTC' } });
+    await waitFor(() => expect(screen.getByText(LABEL)).toBeTruthy());
+  });
+
+  it('stays away after a failed load', async () => {
+    vi.mocked(fetchListeningStats).mockResolvedValueOnce({ ok: false } as never);
+    render(h(StatsTabs, { listening, costs: null }));
+
+    fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
+
+    // The figures (and their error) are stubbed out, so settle the load itself.
+    await act(async () => {});
+    expect(fetchListeningStats).toHaveBeenCalledWith('7d');
+    expect(screen.queryByText(LABEL)).toBeNull();
   });
 });

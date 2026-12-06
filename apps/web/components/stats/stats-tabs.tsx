@@ -1,6 +1,6 @@
 'use client';
 
-import type { CostComparisonData, ListeningStatsData } from '@liedmotif/shared';
+import type { CostComparisonData, ListeningRange, ListeningStatsData } from '@liedmotif/shared';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fetchCostComparison, fetchListeningStats } from '@/lib/http/api-client';
 import { Costs } from './costs';
@@ -30,7 +30,7 @@ export function StatsTabs({
         range={listeningRead.range}
         onChange={(next) => void listeningRead.load(next)}
       />
-      <PeriodLabel>{periodLabel(listeningRead.data)}</PeriodLabel>
+      <ReadPeriodLabel read={listeningRead} label={periodLabel} />
       <YourStats read={listeningRead} />
     </div>
   );
@@ -64,13 +64,27 @@ function AdminStats({
         />
       </div>
       <TabsContent value="listening" className="mt-0">
-        <PeriodLabel>{periodLabel(listeningRead.data)}</PeriodLabel>
+        <ReadPeriodLabel read={listeningRead} label={periodLabel} />
         <YourStats read={listeningRead} />
       </TabsContent>
       <TabsContent value="costs" className="mt-0">
-        <PeriodLabel>{costPeriodLabel(costsRead.data)}</PeriodLabel>
+        <ReadPeriodLabel read={costsRead} label={costPeriodLabel} />
         <Costs read={costsRead} />
       </TabsContent>
     </Tabs>
   );
+}
+
+/** The label names the period of the figures beneath it, from their own answer,
+ *  so it shows only while those figures do: never during a load or after a
+ *  failed one, when the picker already names another period. */
+function ReadPeriodLabel<T extends { range: ListeningRange }>({
+  read,
+  label,
+}: {
+  read: RangedRead<T>;
+  label: (data: T) => string;
+}) {
+  if (read.loading || read.error) return null;
+  return <PeriodLabel>{label(read.data)}</PeriodLabel>;
 }
