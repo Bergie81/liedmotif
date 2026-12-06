@@ -1,8 +1,9 @@
 'use client';
 
 // Now Playing in the Offline Library: the Playlist player's surface with only
-// what plays from the device — cover and lyrics sleeve, progress and seek, the
-// transport and its ordered list, Lyrics, Track Data and the Sleep Timer.
+// what plays from the device — cover and lyrics sleeve, progress and seek with
+// Loop a Part, the transport and its ordered list, Lyrics, Track Data and the
+// Sleep Timer.
 // Nothing that writes to the server is here at all, not even disabled: no
 // blend toggle, no retention, no curation, no generating.
 
@@ -20,8 +21,13 @@ import { PlayerCoverSleeve } from '@/components/player/player-cover-sleeve';
 import { TrackMetaLine } from '@/components/player/track-meta-line';
 import { PlayerHeader } from '@/components/player/player-header';
 import { PlayerLyricsSheet } from '@/components/player/player-lyrics-sheet';
+import { sectionLoopControl } from '@/components/player/playback-controller-api';
 import { offlineOptionsScopes } from '@/components/player/player-options-model';
-import { sleepTimerAction, trackScopeActions } from '@/components/player/player-options-rows';
+import {
+  sectionLoopAction,
+  sleepTimerAction,
+  trackScopeActions,
+} from '@/components/player/player-options-rows';
 import { PlayerOptionsSheet } from '@/components/player/player-options-sheet';
 import {
   PLAYER_STATUS_LABEL,
@@ -32,8 +38,8 @@ import {
 import { optionsTrackOf } from '@/components/player/playable-track';
 import { usePlayerContext, type LivePlayback } from '@/components/player/player-provider';
 import { PlaylistQueueSheet } from '@/components/player/playlist-queue-sheet';
+import { SectionLoopBar } from '@/components/player/section-loop-bar';
 import { TrackDataSheet } from '@/components/player/track-data-sheet';
-import { TrackProgress } from '@/components/player/track-progress';
 import { TransportControls } from '@/components/player/transport-controls';
 import { useLyricsSurfaces } from '@/components/player/use-lyrics-surfaces';
 
@@ -71,6 +77,7 @@ export function OfflineNowPlaying({
     if (!track) setTrackDataSheetOpen(false);
   }, [track]);
   const { lyricsAvailable, lyricsSheetOpen, setLyricsSheetOpen } = useLyricsSurfaces(track);
+  const sectionLoop = sectionLoopControl(player);
 
   const options = (
     <PlayerOptionsSheet
@@ -88,6 +95,7 @@ export function OfflineNowPlaying({
           onRenameTrack: async () => null,
           onOpenTrackData: () => setTrackDataSheetOpen(true),
         }),
+        'section-loop': sectionLoopAction(optionsTrackOf(track), sectionLoop),
         'sleep-timer': sleepTimerAction(sleepTimer.endsAt),
       }}
     />
@@ -138,13 +146,17 @@ export function OfflineNowPlaying({
               ? `${statusLabel}: ${track.title ?? 'Untitled Track'} from ${originSessionTitle}.`
               : `${statusLabel}: ${name}.`
           }
+          sectionLoop={sectionLoop}
           options={options}
         />
 
         <TrackMetaLine genres={trackGenres} />
 
         <div className="mt-4">
-          <TrackProgress
+          <SectionLoopBar
+            tool={player.sectionLoopTool}
+            onSetLoop={player.setSectionLoop}
+            onClearLoop={player.clearSectionLoop}
             track={track}
             trackNumber={queueIndex >= 0 ? queueIndex + 1 : null}
             trackCount={player.trackCount}

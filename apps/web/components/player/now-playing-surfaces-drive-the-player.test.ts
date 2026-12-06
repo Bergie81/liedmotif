@@ -850,7 +850,7 @@ describe('the Offline surface holds nothing that writes to the server', () => {
   }
 
   describe.each(['Playlist', 'Session'] as const)('for a %s kept offline', (noun) => {
-    it('offers only the transport, the way back, Lyrics and the options', () => {
+    it('offers only the transport, the way back, Lyrics, Loop a Part and the options', () => {
       showOffline(playingPlayer({ currentTrack: track(VOCAL_TRACK) }), noun);
 
       expect(controls(screen)).toEqual(
@@ -863,6 +863,7 @@ describe('the Offline surface holds nothing that writes to the server', () => {
           SKIP,
           `Playback mode: Loop ${noun} — switch to Loop Track`,
           'Lyrics',
+          'Loop a Part',
         ].sort(),
       );
     });
@@ -874,13 +875,30 @@ describe('the Offline surface holds nothing that writes to the server', () => {
 
       // A row's text carries its description too, so it is matched by how it starts.
       const offered = controls(sheet);
-      const expected = [`Close ${noun} and Track Options`, 'Lyrics', 'Track Data', 'Sleep Timer'];
+      const expected = [
+        `Close ${noun} and Track Options`,
+        'Lyrics',
+        'Track Data',
+        'Loop a Part',
+        'Sleep Timer',
+      ];
       expect(offered).toHaveLength(expected.length);
       for (const label of expected) {
         expect(offered.some((name) => name?.startsWith(label))).toBe(true);
       }
       expect(sheet.getByText(`This ${noun}`)).toBeTruthy();
     });
+  });
+
+  // The repeating runs on the audio already on this device, so it needs no server.
+  it('opens Loop a Part from the header and from the options', () => {
+    const player = playingPlayer();
+    showOffline(player, 'Playlist');
+
+    press('Loop a Part');
+    fireEvent.click(openOptions('Playlist').getByTestId('player-options-section-loop'));
+
+    expect(player.toggleSectionLoopTool).toHaveBeenCalledTimes(2);
   });
 
   it('leaves for the list from the way back, which is not the transport’s Back', () => {

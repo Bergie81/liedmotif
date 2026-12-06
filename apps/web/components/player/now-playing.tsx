@@ -414,6 +414,7 @@ export function NowPlaying({
               : `${statusLabel}: ${player.pendingGeneration?.trackTitle ?? sessionTitle}.`
           }
           controls={{ hasTrack, player, onAddToPlaylist: openSavePicker }}
+          sectionLoop={sectionLoopControl(player)}
           newMusic={
             <OnlineOnly>
               <NewMusicStatusButton

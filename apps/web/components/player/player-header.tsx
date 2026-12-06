@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react';
 import { OnlineOnly } from '@/components/ui/online-only';
 import { BlendToggleButton } from './blend-toggle';
-import { sectionLoopControl, type PlaybackControllerApi } from './playback-controller-api';
+import type { PlaybackControllerApi, SectionLoopControl } from './playback-controller-api';
 import { ScrambleText } from './scramble-text';
 import { SectionLoopToggleButton } from './section-loop-toggle';
 import { TrackRetentionActions } from './track-retention-actions';
@@ -24,9 +24,6 @@ type HeaderPlayer = Pick<
   | 'currentFavorited'
   | 'currentInCuratedPlaylist'
   | 'toggleFavorite'
-  | 'sectionLoopTool'
-  | 'sectionLoopAvailable'
-  | 'toggleSectionLoopTool'
 >;
 
 export function PlayerHeader({
@@ -36,6 +33,7 @@ export function PlayerHeader({
   subtitle,
   announcement,
   controls,
+  sectionLoop,
   statusMark,
   newMusic,
   options,
@@ -64,6 +62,9 @@ export function PlayerHeader({
      * Shared reference into the LISTENER's own playlists. */
     onAddToPlaylist: () => void;
   };
+  /** The Loop a Part toggle. It needs only the audio this device already has,
+   * so the Offline Library carries it too; only a player with no Track yet omits it. */
+  sectionLoop?: SectionLoopControl;
   /** The Session's New Music status; a Playlist generates nothing and omits it. */
   newMusic?: ReactNode;
   /** The source's options control, revealed on the desk breakpoint only. */
@@ -78,26 +79,26 @@ export function PlayerHeader({
       <div className="flex items-center justify-end gap-2 @split:-mt-[10px]">
         {newMusic}
         {controls ? (
-          // The blend setting and the retention actions save on the server;
-          // looping a part only needs the audio this device already has.
-          <>
-            <OnlineOnly>
-              <BlendToggleButton
-                enabled={controls.player.blendEnabled}
-                onToggle={controls.player.toggleBlend}
-              />
-            </OnlineOnly>
-            <SectionLoopToggleButton {...sectionLoopControl(controls.player)} />
-            <OnlineOnly>
-              <TrackRetentionActions
-                disabled={!controls.hasTrack}
-                favorited={controls.player.currentFavorited}
-                inCuratedPlaylist={controls.player.currentInCuratedPlaylist}
-                onAddToPlaylist={controls.onAddToPlaylist}
-                onToggleFavorite={controls.player.toggleFavorite}
-              />
-            </OnlineOnly>
-          </>
+          // The blend setting saves on the server.
+          <OnlineOnly>
+            <BlendToggleButton
+              enabled={controls.player.blendEnabled}
+              onToggle={controls.player.toggleBlend}
+            />
+          </OnlineOnly>
+        ) : null}
+        {sectionLoop ? <SectionLoopToggleButton {...sectionLoop} /> : null}
+        {controls ? (
+          // The retention actions save on the server.
+          <OnlineOnly>
+            <TrackRetentionActions
+              disabled={!controls.hasTrack}
+              favorited={controls.player.currentFavorited}
+              inCuratedPlaylist={controls.player.currentInCuratedPlaylist}
+              onAddToPlaylist={controls.onAddToPlaylist}
+              onToggleFavorite={controls.player.toggleFavorite}
+            />
+          </OnlineOnly>
         ) : null}
         <span className="hidden flex-none desk:inline-flex">{options}</span>
       </div>

@@ -338,6 +338,7 @@ export function PlaylistNowPlaying({
               : `${statusLabel}: ${playlist.name}.`
           }
           controls={{ hasTrack, player, onAddToPlaylist: openSavePicker }}
+          sectionLoop={sectionLoopControl(player)}
           options={playlistOptions}
         />
 

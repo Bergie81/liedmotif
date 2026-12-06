@@ -185,9 +185,9 @@ describe('player options menu', () => {
 
   // The Offline Library is listen-only: a row that needs the server has no
   // place there, not even disabled.
-  it('gives the Offline Library only what plays from the device: Lyrics, Track Data, the Sleep Timer', () => {
+  it('gives the Offline Library only what plays from the device: Lyrics, Track Data, Loop a Part, the Sleep Timer', () => {
     const scopes = offlineOptionsScopes('Session');
     expect(scopes.map((scope) => scope.label)).toEqual(['This Track', 'This Session']);
-    expect(rowIds(scopes)).toEqual([['lyrics', 'track-data'], ['sleep-timer']]);
+    expect(rowIds(scopes)).toEqual([['lyrics', 'track-data', 'section-loop'], ['sleep-timer']]);
   });
 });

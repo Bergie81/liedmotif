@@ -393,7 +393,7 @@ export function visitorPlaylistOptionsScopes(): readonly OptionsScopeSpec[] {
 /** The scopes for the Offline Library: only the rows that need no server. */
 export function offlineOptionsScopes(noun: SourceNoun): readonly OptionsScopeSpec[] {
   return [
-    { label: 'This Track', rows: [LYRICS_ROW, TRACK_DATA_ROW] },
+    { label: 'This Track', rows: [LYRICS_ROW, TRACK_DATA_ROW, SECTION_LOOP_ROW] },
     { label: `This ${noun}`, rows: [SLEEP_TIMER_ROW] },
   ];
 }
