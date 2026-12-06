@@ -393,7 +393,7 @@ export function usePlaybackController(
     if (offline) return;
     const current = rig.activeTrack();
     if (!current) {
-      rig.prefetch.want(null, null);
+      rig.prefetch.clear();
       return;
     }
     const next =

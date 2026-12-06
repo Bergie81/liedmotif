@@ -51,7 +51,7 @@ export class NextTrackPrefetch {
 
   /** Let go of everything. */
   clear(): void {
-    for (const trackId of [...this.entries.keys()]) this.drop(trackId);
+    for (const trackId of this.entries.keys()) this.drop(trackId);
     this.next = null;
   }
 
