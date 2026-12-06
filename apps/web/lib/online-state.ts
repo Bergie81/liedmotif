@@ -13,7 +13,7 @@ import { pollBackoffMs } from './poll-backoff';
 const PROBE_BASE_MS = 2_000;
 const PROBE_MAX_MS = 30_000;
 /** Needs no session, and any answer at all proves the server reachable. */
-const PROBE_URL = '/api/health';
+export const SERVER_PROBE_URL = '/api/health';
 
 let started = false;
 let browserOnline = true;
@@ -65,7 +65,7 @@ function scheduleProbe(
 ): void {
   if (probeTimer !== null || serverReachable || !browserOnline) return;
   probeTimer = setTimeout(() => {
-    fetch(PROBE_URL, { cache: 'no-store' }).then(reportServerAnswered, () => {
+    fetch(SERVER_PROBE_URL, { cache: 'no-store' }).then(reportServerAnswered, () => {
       probeTimer = null;
       failedProbes += 1;
       scheduleProbe();

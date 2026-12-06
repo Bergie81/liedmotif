@@ -6,7 +6,7 @@
 // Track 1, not the first Track of the window.
 import { createElement, Fragment } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BlendEdgeEventDetail, PlayableTrack } from './playable-track';
 import type { PlaybackControllerApi } from './playback-controller-api';
 import { usePlaybackController } from './use-playback-controller';
@@ -260,7 +260,17 @@ const startedReports = () =>
     .map(([body]) => body as { type: string; trackId: string; queueWrapped?: boolean })
     .filter((body) => body.type === 'started');
 
+// The server answers: audio that fails to load is gone from it, not the
+// connection.
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ ok: true, data: {} }))),
+  );
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   reportPlayback.mockClear();
   settings.blendEnabled = false;

@@ -8,7 +8,8 @@ import type { PlayableTrack } from './playable-track';
 // sequential fallbacks (blending off / no graph) must NEVER touch the
 // transition driver from timeupdate — `ended` advances; and a stale error task
 // from a superseded load attempt (no live element error) must exit without
-// reaching the failure paths.
+// reaching the failure paths. An exhausted ladder asks whether the connection
+// is gone before it calls the audio dead.
 
 interface FakeEl {
   listeners: Map<string, () => void>;
@@ -78,10 +79,11 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
     stepDown: vi.fn(() => false),
     clear: vi.fn(),
   } as unknown as DeckSources;
+  const active = track('active');
   const ports: DeckLifecyclePorts = {
     deckEl: (deck) => els[deck],
     activeDeck: () => 'a',
-    deckTrack: (deck) => (deck === 'a' ? track('active') : null),
+    deckTrack: (deck) => (deck === 'a' ? active : null),
     clearDeckTrack: vi.fn(),
     sources: () => sources,
     transitions: () => transitions,
@@ -92,6 +94,8 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
     report: vi.fn(),
     advance: vi.fn(),
     advanceOffFailure: vi.fn(),
+    connectionGone: vi.fn(async () => false),
+    waitForConnection: vi.fn(),
     resumePlay: vi.fn(),
     unloadDeck: vi.fn(),
     onSourceCommitted: vi.fn(),
@@ -160,12 +164,23 @@ describe('bindDeckLifecycle', () => {
     expect(ports.advanceOffFailure).not.toHaveBeenCalled();
   });
 
-  it('a real active-deck error walks the ladder, then reports failed and advances', () => {
+  it('a real active-deck error walks the ladder, then reports failed and advances', async () => {
     const { els, ports, sources } = setup();
     els.a.listeners.get('error')!();
+    await Promise.resolve();
     expect(sources.stepDown).toHaveBeenCalledWith('a');
     expect(ports.report).toHaveBeenCalledWith('failed', expect.anything(), null);
     expect(ports.advanceOffFailure).toHaveBeenCalledTimes(1);
+    expect(ports.waitForConnection).not.toHaveBeenCalled();
+  });
+
+  it('with the connection gone, waits at the position instead of failing', async () => {
+    const { els, ports } = setup({ connectionGone: vi.fn(async () => true) });
+    els.a.listeners.get('error')!();
+    await Promise.resolve();
+    expect(ports.waitForConnection).toHaveBeenCalledWith(5);
+    expect(ports.report).not.toHaveBeenCalled();
+    expect(ports.advanceOffFailure).not.toHaveBeenCalled();
   });
 
   it('unbind removes every listener', () => {

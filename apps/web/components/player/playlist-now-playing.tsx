@@ -47,6 +47,7 @@ import { PlayerLyricsSheet } from './player-lyrics-sheet';
 import { PlayerMobileHeader } from './player-mobile-header';
 import {
   PLAYER_STATUS_LABEL,
+  playerStatusLabel,
   presentStatusChange,
   presentTrackGenres,
   resolveCoverImageId,
@@ -96,7 +97,7 @@ export function PlaylistNowPlaying({
   const [playlist, setPlaylist] = useState(engagedPlaylist);
   const track = player.currentTrack;
   const hasTrack = track != null;
-  const statusLabel = PLAYER_STATUS_LABEL[player.status];
+  const statusLabel = playerStatusLabel(player, PLAYER_STATUS_LABEL);
   const coverId = resolveCoverImageId(player, null);
   const trackGenres = presentTrackGenres(track?.genreTags ?? []);
   const queueIndex = track ? player.playableQueueItemIds.indexOf(track.queueItemId) : -1;

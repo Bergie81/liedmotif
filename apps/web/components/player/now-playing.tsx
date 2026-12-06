@@ -30,6 +30,7 @@ import { PlayerHeader } from './player-header';
 import { PlayerSessionOptions } from './player-session-options';
 import {
   countGeneratingAhead,
+  playerStatusLabel,
   SESSION_PLAYER_STATUS_LABEL,
   presentSessionActivity,
   presentStatusChange,
@@ -137,7 +138,7 @@ export function NowPlaying({
     coldStartBeganAt,
   });
   const hasTrack = track != null;
-  const statusLabel = SESSION_PLAYER_STATUS_LABEL[player.status];
+  const statusLabel = playerStatusLabel(player, SESSION_PLAYER_STATUS_LABEL);
   const trackGenres = presentTrackGenres(track?.genreTags ?? []);
   const currentQueueItemId = track?.queueItemId ?? null;
   // Change Vibe runs at provider scope (fire-and-forget), so its pending/error

@@ -33,6 +33,16 @@ export const SESSION_PLAYER_STATUS_LABEL: Record<PlayerStatus, string> = {
   ended: 'Session Ended',
 };
 
+/** The status line's label for the player's status, from the source's own
+ * labels; a wait for the connection names itself on either source. */
+export function playerStatusLabel(
+  player: { status: PlayerStatus; waitingForConnection: boolean },
+  labels: Record<PlayerStatus, string>,
+): string {
+  if (player.status === 'waiting' && player.waitingForConnection) return 'Waiting for Connection';
+  return labels[player.status];
+}
+
 /** The engaged Playback source as the player's copy says it — the
  * noun a shared surface drops into its own wording. This is copy, not the
  * `source.kind` discriminator the player state carries. */

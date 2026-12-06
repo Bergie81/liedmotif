@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueItem } from '@liedmotif/shared';
 import {
+  PLAYER_STATUS_LABEL,
   QUEUE_LABEL,
+  SESSION_PLAYER_STATUS_LABEL,
   countGeneratingAhead,
   coverArtSrc,
   playbackProgressPercent,
@@ -11,6 +13,7 @@ import {
   presentSessionActivity,
   presentQueueItem,
   presentStatusChange,
+  playerStatusLabel,
   presentTrackGenres,
   resolveCoverImageId,
 } from './player-presentation';
@@ -451,5 +454,18 @@ describe('presentMiniPlayer during a Section loop', () => {
         sectionLooping: true,
       }),
     ).toEqual({ title: 'Root Systems', subtitle: 'Looping a part' });
+  });
+});
+
+describe('playerStatusLabel', () => {
+  it('names a wait for the connection on either source, and every other status as before', () => {
+    const gone = { status: 'waiting' as const, waitingForConnection: true };
+    expect(playerStatusLabel(gone, PLAYER_STATUS_LABEL)).toBe('Waiting for Connection');
+    expect(playerStatusLabel(gone, SESSION_PLAYER_STATUS_LABEL)).toBe('Waiting for Connection');
+    const preparing = { status: 'waiting' as const, waitingForConnection: false };
+    expect(playerStatusLabel(preparing, PLAYER_STATUS_LABEL)).toBe('Preparing');
+    expect(playerStatusLabel(preparing, SESSION_PLAYER_STATUS_LABEL)).toBe(
+      'Preparing Your Session',
+    );
   });
 });

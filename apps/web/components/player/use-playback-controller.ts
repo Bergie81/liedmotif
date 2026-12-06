@@ -29,7 +29,9 @@ import {
   soloLoudnessGainDb,
 } from '@liedmotif/shared';
 import { reportPlayback } from '@/lib/http/api-client';
-import { isOnline } from '@/lib/online-state';
+import { apiFetch } from '@/lib/http/api-fetch';
+import { onConnectionRegained } from '@/lib/offline/device-offline';
+import { isOnline, SERVER_PROBE_URL } from '@/lib/online-state';
 import { useClientId } from '@/lib/use-client-id';
 import { makeUuid } from '@/lib/uuid';
 import { useListeningMeter } from './use-listening-meter';
@@ -86,6 +88,8 @@ const POSITION_REPORT_MS = 5000;
 // Back past this position restarts the current track instead of stepping to the
 // previous one (the universal player idiom — double-tap to actually go back).
 const BACK_RESTART_SECONDS = 3;
+// How often a Track waiting for the connection tries again on its own.
+const CONNECTION_RETRY_MS = 15_000;
 
 const NEVER_EXPIRES = (): boolean => false;
 
@@ -194,6 +198,11 @@ export function usePlaybackController(
     initial?.initialOutputVolume ?? 1,
   ));
   const statusRef = useRef<PlayerStatus>('loading');
+  const waitingForConnectionRef = useRef(false);
+  // Set while the active deck silently keeps a Track whose audio could not
+  // load with the connection gone: where that Track continues. Cleared once a
+  // load starts again.
+  const parkedRef = useRef<{ positionSeconds: number } | null>(null);
   const playIntentPendingRef = useRef<boolean>(initial?.autoplay ?? false);
   // The previous poll's armed-switch flag: the cutover triggers on its falling
   // edge (armed → cleared), exactly once per switch-now Change Vibe.
@@ -212,8 +221,13 @@ export function usePlaybackController(
     initialPlaybackControllerState(initial),
   );
 
-  const patch = useCallback((next: Partial<PlaybackControllerState>) => {
+  const patch = useCallback((change: Partial<PlaybackControllerState>) => {
+    // Every status says whether it is the wait for the connection.
+    const next = change.status ? { waitingForConnection: false, ...change } : change;
     if (next.status) statusRef.current = next.status;
+    if (next.waitingForConnection !== undefined) {
+      waitingForConnectionRef.current = next.waitingForConnection;
+    }
     if (next.playIntentPending !== undefined) playIntentPendingRef.current = next.playIntentPending;
     setState((s) => ({ ...s, ...next }));
   }, []);
@@ -486,6 +500,7 @@ export function usePlaybackController(
   /** Only expired Tracks are left: playback ends, with nothing parked to
    * retry or loop. */
   const endPlayback = useCallback(() => {
+    parkedRef.current = null;
     transitions().cancel();
     applyLoopEvent({ type: 'exit' });
     rig.unload('a');
@@ -516,7 +531,9 @@ export function usePlaybackController(
       reportStart: boolean,
       queueWrapped = false,
     ) => {
-      const stillCurrent = () => rig.activeDeck === deck && rig.deckTrack(deck) === track;
+      // A Track waiting for the connection has silenced the play begun before.
+      const stillCurrent = () =>
+        rig.activeDeck === deck && rig.deckTrack(deck) === track && parkedRef.current == null;
       const owed = owedStartRef.current;
       const owesStart = !reportStart && owed?.deck === deck && owed.track === track;
       const freshStart = reportStart || owesStart;
@@ -545,6 +562,9 @@ export function usePlaybackController(
               if (freshStart && wantPlayRef.current) attempt(el.src);
               return;
             }
+            // A load that failed is the deck's error handler's to settle: it
+            // may wait for the connection with the play intent kept.
+            if (el.error != null) return;
             // A blocked FRESH start (including the auto-start) lands in
             // `ready`: a live Play button, never a stuck
             // spinner or a phantom pause. A blocked resume keeps `paused`.
@@ -562,9 +582,11 @@ export function usePlaybackController(
   );
 
   /** Load `track` onto `deck` and hard-cut into it at its solo loudness (one
-   * atomic engine call — a separate gain step would be cancelled by the cut). */
+   * atomic engine call — a separate gain step would be cancelled by the cut).
+   * From `startSeconds` past 0 the Track continues the listening it began
+   * before, so it reports no fresh start. */
   const cutOverTo = useCallback(
-    (deck: DeckId, track: PlayableTrack, queueWrapped = false) => {
+    (deck: DeckId, track: PlayableTrack, queueWrapped = false, startSeconds = 0) => {
       const el = rig.el(deck);
       const engine = rig.ensureEngine();
       if (!el) return false;
@@ -574,9 +596,11 @@ export function usePlaybackController(
       // qualifying edge via the mixed bootstrap.
       rig.enterElementMode(deck);
       if (!rig.sources().begin(deck, track)) return false;
+      parkedRef.current = null;
       owedStartRef.current = null;
       el.playbackRate = 1;
-      playAndConfirm(deck, el, track, true, queueWrapped);
+      if (startSeconds > 0) el.currentTime = startSeconds;
+      playAndConfirm(deck, el, track, startSeconds === 0, queueWrapped);
       engine?.hardCut(deck, soloLoudnessGainDb(loudnessOf(track)));
       // A hard cut is not an edge, and the fresh ladder walk has no committed
       // source yet: clear the tier readout AND the committed-source state here
@@ -671,6 +695,7 @@ export function usePlaybackController(
       // "Preparing" must never keep either audible. Clearing the outgoing deck also
       // skips its late `ended` report; that's fine — the incoming track's `started`
       // already closed its queue slot, and truthful silence wins.
+      parkedRef.current = null;
       transitions().cancel();
       rig.unload('a');
       rig.unload('b');
@@ -687,6 +712,42 @@ export function usePlaybackController(
     },
     [patch, transitions],
   );
+
+  /** The active Track's audio could not load with the connection gone: keep
+   * that Track and its position, silence both decks, and wait. The cursor
+   * stays put, so nothing after it is tried and failed in turn. */
+  const waitForConnection = useCallback(
+    (positionSeconds: number) => {
+      const deck = rig.activeDeck;
+      const track = rig.deckTrack(deck);
+      if (!track) return;
+      transitions().cancel();
+      rig.unload('a');
+      rig.unload('b');
+      // The silent deck still carries the Track: Skip, the Queue poll and the
+      // retry all read it from there.
+      rig.carry(deck, track);
+      parkedRef.current = { positionSeconds };
+      patch({
+        status: 'waiting',
+        waitingForConnection: true,
+        playIntentPending: wantPlayRef.current,
+        sourceKind: null,
+        activeEdgeTier: null,
+      });
+    },
+    [patch, transitions],
+  );
+
+  /** Try the Track waiting for the connection again, from where it stopped;
+   * a retry that fails the same way waits again. Never for a listener who
+   * paused. */
+  const retryParkedTrack = useCallback(() => {
+    const parked = parkedRef.current;
+    const track = rig.activeTrack();
+    if (!parked || !track || !wantPlayRef.current) return;
+    cutOverTo(rig.activeDeck, track, false, parked.positionSeconds);
+  }, [cutOverTo]);
 
   /** Play `idx` on the other deck, or stop and wait when no playable target exists. */
   const playIndexOrWait = useCallback(
@@ -749,6 +810,10 @@ export function usePlaybackController(
     wantPlayRef.current = true;
     patch({ playIntentPending: true });
     void rig.ensureEngine()?.resume();
+    if (parkedRef.current) {
+      retryParkedTrack();
+      return;
+    }
     const deck = rig.activeDeck;
     const el = rig.el(deck);
     const track = rig.deckTrack(deck);
@@ -788,7 +853,7 @@ export function usePlaybackController(
     // a trackless position ping records the intent so the next sweep tops the
     // buffer up; the queue poll then auto-starts the first arriving track.
     report('position', null, null);
-  }, [patch, playAndConfirm, playOnDeck, publishPositionState, report]);
+  }, [patch, playAndConfirm, playOnDeck, publishPositionState, report, retryParkedTrack]);
 
   /** Close out any NON-active deck still fading its tail and settle the graph
    * onto the active deck at ITS solo gain (the armed post-fade settle
@@ -1161,6 +1226,14 @@ export function usePlaybackController(
           : -1;
         waitAt(failedIdx >= 0 ? (failedIdx + 1) % cursor.tracks.length : cursor.tracks.length);
       },
+      // The Offline Library plays stored copies only: no connection to lose.
+      connectionGone: async () => {
+        if (offline) return false;
+        if (!isOnline()) return true;
+        const probe = await apiFetch(SERVER_PROBE_URL, { cache: 'no-store' });
+        return !probe.ok && probe.status === 0;
+      },
+      waitForConnection,
       resumePlay: (deck, el, track) => playAndConfirm(deck, el, track, false),
       unloadDeck: (deck) => rig.unload(deck),
       // A committed final upgrades armed Loop Track mode to its seamless pin;
@@ -1200,6 +1273,7 @@ export function usePlaybackController(
     explicitNextTarget,
     isDeadSource,
     loopPinned,
+    offline,
     patch,
     applyLoopEvent,
     effectiveCrossfadeSeconds,
@@ -1208,6 +1282,7 @@ export function usePlaybackController(
     report,
     transitions,
     waitAt,
+    waitForConnection,
   ]);
 
   // The debug chip's tier readout: mirror the tier of every
@@ -1308,11 +1383,15 @@ export function usePlaybackController(
       // `loading` AND `waiting` to `ready`. A cursor parked on audio that
       // failed is not startable: the resume path's retry below runs under the
       // honest `waiting`.
+      // A Track waiting for the connection keeps its wait: its retry, not
+      // the poll, ends it.
       const cursorTrack = cursor.tracks[cursor.idx];
-      const nextStatus = snapshotPlayerStatus(
-        statusRef.current,
-        cursorTrack != null && !isDeadSource(cursorTrack),
-      );
+      const nextStatus = waitingForConnectionRef.current
+        ? statusRef.current
+        : snapshotPlayerStatus(
+            statusRef.current,
+            cursorTrack != null && !isDeadSource(cursorTrack),
+          );
       statusRef.current = nextStatus;
       // Session signals stay at their initial values under a Playlist source —
       // the Session shell they drive is not rendered for one.
@@ -1451,6 +1530,25 @@ export function usePlaybackController(
     }, POSITION_REPORT_MS);
     return () => clearInterval(id);
   }, [state.status, publishPositionState, renewLoopLease, report, reviveDeadCarrier]);
+
+  // The moments the connection may be back: the online state turning online,
+  // the page becoming visible, and a slow timer (Chrome throttles a hidden
+  // page's timers, so it is only the backstop for a missed online event).
+  useEffect(() => {
+    if (offline) return;
+    const connectionMayBeBack = () => retryParkedTrack();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') connectionMayBeBack();
+    };
+    const stopOnline = onConnectionRegained(connectionMayBeBack);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(connectionMayBeBack, CONNECTION_RETRY_MS);
+    return () => {
+      stopOnline();
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(timer);
+    };
+  }, [offline, retryParkedTrack]);
 
   // Explicit lock-screen playback state: during
   // buffer playback the UA cannot infer it from the muted carrier element.

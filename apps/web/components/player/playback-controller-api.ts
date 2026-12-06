@@ -101,6 +101,10 @@ export interface PlaybackControllerState {
   generatedDurationSeconds?: number;
   unknownDurationTrackCount?: number;
   status: PlayerStatus;
+  /** The `waiting` is for the connection: the current Track's audio could not
+   *  load while the server was out of reach, and that Track continues once it
+   *  is back. False whenever the status is not `waiting`. */
+  waitingForConnection: boolean;
   /** A Play intent is armed but has not produced audible playback yet. */
   playIntentPending: boolean;
   currentTrack: PlayableTrack | null;
@@ -199,6 +203,7 @@ export function initialPlaybackControllerState(
 ): PlaybackControllerState {
   return {
     status: 'loading',
+    waitingForConnection: false,
     playIntentPending: initial?.autoplay ?? false,
     currentTrack: null,
     generationStatus: initial?.generationStatus ?? 'ok',

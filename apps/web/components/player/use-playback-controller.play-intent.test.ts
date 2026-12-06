@@ -6,7 +6,7 @@
 // audio while the listener has paused.
 import { createElement, Fragment } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackMode } from '@liedmotif/shared';
 import type { PlayableTrack } from './playable-track';
 import type { PlaybackControllerApi, PlayerControllerSource } from './playback-controller-api';
@@ -193,7 +193,17 @@ const startedFor = (id: string) =>
       (body as { trackId: string }).trackId === id,
   ).length;
 
+// The server answers: audio that fails to load is gone from it, not the
+// connection.
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ ok: true, data: {} }))),
+  );
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   reportPlayback.mockClear();
   leaseActions.length = 0;

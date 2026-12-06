@@ -38,6 +38,10 @@ export interface DeckLifecyclePorts {
   advance(): void;
   /** Advance off a DEAD source: never loops back onto the same dead audio. */
   advanceOffFailure(): void;
+  /** Whether this tab has lost the server itself, not just one Track's audio. */
+  connectionGone(): Promise<boolean>;
+  /** Keep the active Track at `positionSeconds` and wait for the connection. */
+  waitForConnection(positionSeconds: number): void;
   /** Re-attempt playback after a ladder step-down on the active deck. */
   resumePlay(deck: DeckId, el: HTMLAudioElement, track: PlayableTrack): void;
   unloadDeck(deck: DeckId): void;
@@ -142,7 +146,7 @@ export function bindDeckLifecycle(
     // Ladder exhausted (or the source died later). A preparation's deck is the
     // transition driver's problem; a post-handoff OUTGOING tail is closed out
     // and released (or it would block later preparations); the ACTIVE deck
-    // reports `failed` and moves on.
+    // waits for a lost connection, or reports `failed` and moves on.
     if (ports.transitions().onDeckFailed(deck)) return;
     const track = ports.deckTrack(deck);
     if (deck !== ports.activeDeck()) {
@@ -153,15 +157,28 @@ export function bindDeckLifecycle(
       return;
     }
     if (!track) return;
-    // Report `failed` for the track THIS deck carries (the audible identity),
-    // then move OFF the dead source — a src that 404s (audio purged between
-    // poll and play) must not stall silently in "Now playing". Advance
-    // like the ended path, but never onto audio that already failed since the
-    // last confirmed start: an automatic retry of dead audio would hammer it.
-    // With no live audio left this falls back to `waiting`, and the poll's
-    // resume path retries once per poll while the user wants play.
-    ports.report('failed', track, null);
-    ports.advanceOffFailure();
+    // Every Track after this one would fail the same way while the connection
+    // is gone: the server, not the browser's error code, says which it is.
+    const positionSeconds = el.currentTime;
+    void ports.connectionGone().then((gone) => {
+      // A load or navigation since then owns the deck.
+      if (ports.activeDeck() !== deck || ports.deckTrack(deck) !== track || el.error == null) {
+        return;
+      }
+      if (gone) {
+        ports.waitForConnection(positionSeconds);
+        return;
+      }
+      // Report `failed` for the track THIS deck carries (the audible identity),
+      // then move OFF the dead source — a src that 404s (audio purged between
+      // poll and play) must not stall silently in "Now playing". Advance
+      // like the ended path, but never onto audio that already failed since the
+      // last confirmed start: an automatic retry of dead audio would hammer it.
+      // With no live audio left this falls back to `waiting`, and the poll's
+      // resume path retries once per poll while the user wants play.
+      ports.report('failed', track, null);
+      ports.advanceOffFailure();
+    });
   };
 
   const cleanups = (Object.entries(elements) as Array<[DeckId, HTMLAudioElement]>).map(
