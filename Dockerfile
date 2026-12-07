@@ -11,7 +11,7 @@
 # Digest-pinned like the compose images: a rebuild must not silently change the
 # runtime. Refresh with `docker pull node:24-slim && docker image inspect
 # node:24-slim --format '{{index .RepoDigests 0}}'`.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
+FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
 WORKDIR /app
 # Keep the image lean; npm progress noise off for cleaner build logs.
 ENV NPM_CONFIG_FUND=false \
