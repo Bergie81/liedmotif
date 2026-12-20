@@ -1,7 +1,7 @@
 ---
 title: Every Feature, and How to Use It
 description: The reference for using Liedmotif day to day, with what each feature does, where it is in the app and what to watch out for.
-checkedOn: 2026-12-06
+checkedOn: 2026-12-20
 ---
 
 Look up any feature here to see what it does, where to find it and what its limits are. Buttons and menus appear in bold, exactly as the app shows them.
@@ -176,6 +176,7 @@ Even with **New Music** off, a Change Vibe still buys the new vibe's first track
 | Repeat button | Cycles through **Loop Session**, **Loop Track** and **Shuffle Session**, or the same for a playlist |
 | Progress bar | Drag to seek. With a keyboard, the arrow keys move 5 seconds |
 | Star and plus | **Favorite This Track** and **Add to Playlists** |
+| Speaker | Sets the volume of the music in Liedmotif, not your device's. Tap it for **Mute**, a slider and the level in percent. With a mouse, scroll over it to change the volume in steps of 5%. The volume stays the same across tracks, sessions, playlists and the Offline Library, and blends and the sleep timer fade from your level. Each device keeps its own level, so your phone and your laptop can sit at different volumes, and it stays after a reload. **Mute** does not: a reload plays again at your level |
 
 Swipe the cover left to skip or right to go back. In a session's track list, a "New Vibe from Here" line marks where a Change Vibe begins.
 
