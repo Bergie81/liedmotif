@@ -3,7 +3,8 @@
 // The speaker button in the Player header: its name and glyph read the level
 // without opening anything, its popover sets it (mute, slider, percent), and
 // the mouse wheel over either moves it in 5 % steps. Every change lands on the
-// one shared Player volume the decks follow.
+// one shared Player volume the decks follow, and the level stays on this device
+// across a reload; the mute does not.
 
 import { act, createElement as h } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -27,6 +28,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   setPlayerVolumeLevel(1);
+  localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 function mount() {
@@ -180,5 +183,85 @@ describe('the volume popover', () => {
     fireEvent.wheel(popover, { deltaY: -100 });
 
     expect(shownPercent()).toBe('55%');
+  });
+});
+
+/** A reload: the Player volume and its control load again from this device. */
+async function mountAfterReload() {
+  vi.resetModules();
+  const [{ TooltipProvider: FreshTooltipProvider }, { VolumeControl: FreshVolumeControl }, volume] =
+    await Promise.all([
+      import('@/components/ui/tooltip'),
+      import('./volume-control'),
+      import('./player-volume'),
+    ]);
+  render(h(FreshTooltipProvider, null, h(FreshVolumeControl)));
+  return { button: screen.getByTestId('player-volume'), volume };
+}
+
+describe('the level on this device', () => {
+  it('comes back after a reload', async () => {
+    const first = mount();
+    fireEvent.wheel(first, { deltaY: 100 });
+    fireEvent.wheel(first, { deltaY: 100 });
+    cleanup();
+
+    const { button } = await mountAfterReload();
+
+    expect(button.getAttribute('aria-label')).toBe('Volume 90%');
+  });
+
+  it('loads at 100 % when nothing valid is stored', async () => {
+    for (const stored of [null, '', 'loud', '1.5', '-0.2', 'NaN']) {
+      if (stored === null) localStorage.removeItem('liedmotif-player-volume');
+      else localStorage.setItem('liedmotif-player-volume', stored);
+
+      const { button } = await mountAfterReload();
+
+      expect(button.getAttribute('aria-label'), `stored ${String(stored)}`).toBe('Volume 100%');
+      cleanup();
+    }
+  });
+
+  it('comes back silent when the kept level is 0', async () => {
+    mount();
+    setLevel(0);
+    cleanup();
+
+    const { button } = await mountAfterReload();
+
+    expect(button.getAttribute('aria-label')).toBe('Volume 0%');
+    expect(glyph(button)).toBe('lucide-volume-x');
+    expect(lampLit(button)).toBe(true);
+  });
+
+  it('does not keep the mute: a muted Player reloads unmuted at its level', async () => {
+    open(mount());
+    setLevel(0.4);
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    cleanup();
+
+    const { button, volume } = await mountAfterReload();
+
+    expect(button.getAttribute('aria-label')).toBe('Volume 40%');
+    expect(volume.getPlayerVolume()).toEqual({ level: 0.4, muted: false });
+    expect(lampLit(button)).toBe(false);
+  });
+
+  it('keeps working on the in-memory level when storage cannot be reached', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    const { button, volume } = await mountAfterReload();
+    expect(button.getAttribute('aria-label')).toBe('Volume 100%');
+
+    fireEvent.wheel(button, { deltaY: 100 });
+
+    expect(volume.getPlayerVolume().level).toBeCloseTo(0.95);
+    expect(button.getAttribute('aria-label')).toBe('Volume 95%');
   });
 });

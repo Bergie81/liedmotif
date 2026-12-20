@@ -4,8 +4,12 @@
 // per browser tab. It is not a controller's output level — that is the fade
 // handle the Session handoff and the Sleep Timer drive and reset to 1 — and
 // every deck rig multiplies the two, so a fade runs from and back to this level.
+//
+// The level is kept per device, so a phone and a laptop each keep their own.
+// The mute is not kept: a reload never starts silent from a forgotten mute.
 
 import { useSyncExternalStore } from 'react';
+import { readBrowserPreference, writeBrowserPreference } from '@/lib/browser-preferences';
 
 export interface PlayerVolume {
   /** 0–1. While muted it keeps the level unmute brings back. */
@@ -21,11 +25,21 @@ const UNMUTE_FROM_ZERO_LEVEL = 0.5;
 
 const FULL: PlayerVolume = { level: 1, muted: false };
 
-let state: PlayerVolume = FULL;
+const LEVEL_KEY = 'liedmotif-player-volume';
+
+/** The level this device kept, or full volume when it kept none that is valid. */
+function readStoredLevel(): number {
+  const stored = readBrowserPreference(LEVEL_KEY)?.trim();
+  const level = stored ? Number(stored) : Number.NaN;
+  return level >= 0 && level <= 1 ? level : FULL.level;
+}
+
+let state: PlayerVolume = { level: readStoredLevel(), muted: false };
 const listeners = new Set<() => void>();
 
 function update(next: PlayerVolume): void {
   if (next.level === state.level && next.muted === state.muted) return;
+  if (next.level !== state.level) writeBrowserPreference(LEVEL_KEY, String(next.level));
   state = next;
   for (const listener of listeners) listener();
 }
