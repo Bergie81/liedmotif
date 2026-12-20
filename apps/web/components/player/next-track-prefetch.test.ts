@@ -1,14 +1,15 @@
 // The early download holds a copy for one play of its Track: a Track that
-// comes round again is fetched again through the owner-authorized route, so a
-// Lounge revoke reaches it, and a download still running when its Track starts
-// is stopped, since that Track already streams from the server.
+// comes round again is fetched again through the owner-authorized route, and a
+// download still running when its Track starts is stopped, since that Track
+// already streams from the server. Another owner's Track always streams.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayableTrack } from './playable-track';
 import { NextTrackPrefetch } from './next-track-prefetch';
 
-const track = (id: string) =>
+const track = (id: string, foreign = false) =>
   ({
     trackId: id,
+    foreign,
     assets: { final: `/api/audio/${id}?asset=final`, stream: null },
   }) as PlayableTrack;
 
@@ -76,5 +77,15 @@ describe('NextTrackPrefetch', () => {
     expect(requests[0]!.signal?.aborted).toBe(true);
     expect(requests[1]!.trackId).toBe('t3');
     expect(requests[1]!.signal?.aborted).toBe(false);
+  });
+
+  it("never downloads another owner's Track: it streams, so a revoke stops it before it plays", async () => {
+    const prefetch = new NextTrackPrefetch(() => null);
+
+    prefetch.want(track('own'), track('lounge', true));
+    await settle();
+
+    expect(requests).toEqual([]);
+    expect(prefetch.get('lounge')).toBeNull();
   });
 });

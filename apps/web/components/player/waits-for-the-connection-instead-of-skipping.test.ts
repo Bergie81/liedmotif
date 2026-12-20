@@ -454,6 +454,18 @@ describe('a Track whose audio cannot load with the connection gone (Playlist)', 
     expect(loadedTrackId(decks)).toBe('t2');
   });
 
+  it('keeps a paused Track whose audio fails later Paused, and starts nothing', async () => {
+    const decks = await playingPlaylist();
+    await act(async () => api.toggle());
+    const plays = decks.a.plays + decks.b.plays;
+
+    await failLoaded(decks);
+
+    expect(api.status).toBe('paused');
+    expect(api.currentTrack?.trackId).toBe('t1');
+    expect(decks.a.plays + decks.b.plays).toBe(plays);
+  });
+
   it('passes over missing audio a listener skipped to while paused', async () => {
     const decks = await playingPlaylist();
     await act(async () => api.toggle());

@@ -20,6 +20,7 @@ import {
   type ScriptedDeck,
   type ScriptedPlayer,
 } from '@/tests/helpers/scripted-decks';
+import { emitBlendEdge } from './playable-track';
 import type { SessionQueueSnapshot } from './use-session-queue';
 
 const settings = vi.hoisted(() => ({
@@ -357,6 +358,28 @@ describe('a natural end with the fade on', () => {
     await player.step(() => a.end());
     expect(b.seeking).toBe(false);
     expect(b.el.currentTime).toBe(6);
+  });
+
+  it('shows no tier for a blend edge another player committed', async () => {
+    settings.blendEnabled = true;
+    const player = await playingPlaylist();
+
+    await player.step(() =>
+      emitBlendEdge({
+        tier: 'beat-aligned',
+        reasons: [],
+        committed: true,
+        trackId: 'other-player-track',
+        phaseErrorMs: null,
+        actualStartContextTime: null,
+        fadeStartContextTime: null,
+        presentationFadeStartContextTime: null,
+        incomingRate: 1,
+        fadeSeconds: 6,
+      }),
+    );
+
+    expect(player.api().activeEdgeTier).toBeNull();
   });
 
   it('turned off, its next cut clears the blend tier it showed', async () => {

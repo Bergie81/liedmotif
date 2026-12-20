@@ -6,11 +6,12 @@
 // ever downloaded: the current one is kept when it was downloaded as the next,
 // and Loop Track names the current Track as its own next. A copy serves one
 // play: once its Track stops being current it is dropped, so a Track that
-// comes round again is fetched again through the owner-authorized route, and a
-// Lounge revoke reaches it within one Track. A Track this device
-// stores, or one with no local final yet, is never downloaded. A failed
-// download is silent and starts again only on `retry()`. The module never
-// decides what plays next; the controller tells it.
+// comes round again is fetched again through the owner-authorized route.
+// Another owner's Track is never downloaded: it streams, so a Lounge revoke
+// stops it before it plays. Neither is a Track this device stores, or one with
+// no local final yet. A failed download is silent and starts again only on
+// `retry()`. The module never decides what plays next; the controller tells
+// it.
 
 import type { PlayableTrack } from './playable-track';
 
@@ -73,7 +74,7 @@ export class NextTrackPrefetch {
 
   private download(track: PlayableTrack): void {
     const url = track.assets.final;
-    if (!url || this.storedAudio(track.trackId)) return;
+    if (!url || track.foreign || this.storedAudio(track.trackId)) return;
     const abort = new AbortController();
     const entry: Entry = { state: 'loading', abort };
     this.entries.set(track.trackId, entry);

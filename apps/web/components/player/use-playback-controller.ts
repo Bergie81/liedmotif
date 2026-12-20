@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   crossfadeStartSeconds,
   mediaSessionPositionState,
+  type EdgeTier,
   type PlaybackReportType,
   type PlaybackMode,
   resolveSeekTarget,
@@ -45,12 +46,7 @@ import {
   setMediaSessionMetadata,
   setMediaSessionPlaybackState,
 } from './media-session';
-import {
-  loudnessOf,
-  type BlendEdgeEventDetail,
-  type PlayableTrack,
-  type QueueTarget,
-} from './playable-track';
+import { loudnessOf, type PlayableTrack, type QueueTarget } from './playable-track';
 import { rejectedPlayFallbackStatus, snapshotPlayerStatus, toggleIntent } from './player-status';
 import type { ShuffleTransition } from './playback-traversal';
 import { QueueCursor } from './queue-cursor';
@@ -203,6 +199,8 @@ export function usePlaybackController(
   const parkedRef = useRef<{ positionSeconds: number; started: boolean } | null>(null);
   // Counts Pauses, so a decision that waited on the server sees one made meanwhile.
   const pausesRef = useRef(0);
+  // The deck load the last Pause stopped: a failure of that load waits for Play.
+  const pausedLoadRef = useRef<{ deck: DeckId; load: number } | null>(null);
   const playIntentPendingRef = useRef<boolean>(initial?.autoplay ?? false);
   // The previous poll's armed-switch flag: the cutover triggers on its falling
   // edge (armed → cleared), exactly once per switch-now Change Vibe.
@@ -509,7 +507,14 @@ export function usePlaybackController(
    * deck rewinds while silent, is heard once the rewind completed, and reports
    * `started` once it plays from its start. */
   const commitHandoff = useCallback(
-    (deck: DeckId, track: PlayableTrack, idx: number, queueWrapped = false, cut = false) => {
+    (
+      deck: DeckId,
+      track: PlayableTrack,
+      idx: number,
+      queueWrapped: boolean,
+      cut: boolean,
+      tier: EdgeTier,
+    ) => {
       const outgoingDeck = rig.activeDeck;
       const outgoing = rig.activeTrack();
       cursor.traversal.commit(outgoing?.queueItemId ?? null, track.queueItemId);
@@ -550,8 +555,8 @@ export function usePlaybackController(
         currentInCuratedPlaylist: track.inCuratedPlaylist,
         status: 'playing',
         playIntentPending: false,
-        // A cut is not an edge: no tier is shown for it.
-        ...(cut ? { activeEdgeTier: null } : {}),
+        // The debug chip's tier readout: a cut is not an edge, so it shows none.
+        activeEdgeTier: cut ? null : tier,
         ...committedSourcePatch(deck),
       });
     },
@@ -619,8 +624,8 @@ export function usePlaybackController(
       unloadDeck: (deck) => rig.unload(deck),
       nextTarget: () => transitionTarget(),
       startable: (track) => !expired(track),
-      commit: (deck, track, idx, queueWrapped, cut) =>
-        commitHandoff(deck, track, idx, queueWrapped, cut),
+      commit: (deck, track, idx, queueWrapped, cut, tier) =>
+        commitHandoff(deck, track, idx, queueWrapped, cut, tier),
       buffers: () => rig.buffers(),
       bufferEligible: () => rig.bufferEligible(),
     });
@@ -911,8 +916,9 @@ export function usePlaybackController(
     const track = rig.deckTrack(deck);
     // Resume only while the active deck carries a live track; after the queue plays
     // out (or a dislike empties it) the deck is stopped and its leftover src must not
-    // be resumable — start whatever the cursor points at instead.
-    if (el && track) {
+    // be resumable — start whatever the cursor points at instead. A paused Track
+    // whose offline copy expired meanwhile is a new start, which passes it over.
+    if (el && track && !expired(track)) {
       const buffers = rig.buffers();
       if (buffers.state(deck) === 'paused') {
         // Buffer resume: recreate the source at the recorded offset, re-sync
@@ -945,7 +951,7 @@ export function usePlaybackController(
     // a trackless position ping records the intent so the next sweep tops the
     // buffer up; the queue poll then auto-starts the first arriving track.
     report('position', null, null);
-  }, [patch, playAndConfirm, playOnDeck, publishPositionState, report, retryParkedTrack]);
+  }, [expired, patch, playAndConfirm, playOnDeck, publishPositionState, report, retryParkedTrack]);
 
   /** Close out any NON-active deck still fading its tail and settle the graph
    * onto the active deck at ITS solo gain (the armed post-fade settle
@@ -977,6 +983,7 @@ export function usePlaybackController(
   const pause = useCallback(() => {
     wantPlayRef.current = false;
     pausesRef.current += 1;
+    pausedLoadRef.current = { deck: rig.activeDeck, load: rig.loadCount(rig.activeDeck) };
     // A prepared/armed transition cannot survive a pause: its fade would run
     // against paused elements. Cancel it; resume re-prepares from timeupdate.
     // A live loop pin survives the pause; only its lease can lapse by TTL.
@@ -1301,6 +1308,10 @@ export function usePlaybackController(
       crossfadeSeconds: () => effectiveCrossfadeSeconds(),
       wantPlay: () => wantPlayRef.current,
       pauses: () => pausesRef.current,
+      listenerPaused: (deck) =>
+        !wantPlayRef.current &&
+        pausedLoadRef.current?.deck === deck &&
+        pausedLoadRef.current.load === rig.loadCount(deck),
       report,
       advance,
       // A dead source EXITS a loop too: an automatic
@@ -1376,20 +1387,6 @@ export function usePlaybackController(
     waitAt,
     waitForConnection,
   ]);
-
-  // The debug chip's tier readout: mirror the tier of every
-  // COMMITTED blend edge — the same telemetry the acceptance measurement
-  // reads — into render state. Failed attempts stay out: their track arrives
-  // later by a sequential hard cut, which is not an edge (and hard cuts clear
-  // the readout in `cutOverTo`).
-  useEffect(() => {
-    const onEdge = (event: Event) => {
-      const detail = (event as CustomEvent<BlendEdgeEventDetail>).detail;
-      if (detail.committed) patch({ activeEdgeTier: detail.tier });
-    };
-    window.addEventListener('liedmotif:blend-edge', onEdge);
-    return () => window.removeEventListener('liedmotif:blend-edge', onEdge);
-  }, [patch]);
 
   // Apply the ordered Track projection from either Playback source. Session
   // snapshots additionally carry Queue/generation state; Playlist snapshots

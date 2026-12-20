@@ -34,6 +34,9 @@ export interface DeckLifecyclePorts {
   wantPlay(): boolean;
   /** How many times the listener has paused. */
   pauses(): number;
+  /** Whether the listener paused `deck`'s current load and has not pressed
+   *  Play since. */
+  listenerPaused(deck: DeckId): boolean;
   report(
     type: PlaybackReportType,
     track: PlayableTrack | null,
@@ -177,8 +180,9 @@ export function bindDeckLifecycle(
       if (ports.activeDeck() !== deck || ports.deckTrack(deck) !== track || el.error == null) {
         return;
       }
-      // A listener who paused meanwhile keeps the Track: their Play decides.
-      if (gone || ports.pauses() !== pauses) {
+      // A listener who paused, before the error or meanwhile, keeps the Track:
+      // their Play decides.
+      if (gone || ports.listenerPaused(deck) || ports.pauses() !== pauses) {
         ports.waitForConnection(positionSeconds);
         return;
       }

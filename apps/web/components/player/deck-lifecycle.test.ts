@@ -94,6 +94,7 @@ function setup(over: Partial<DeckLifecyclePorts> = {}) {
     crossfadeSeconds: () => 6,
     wantPlay: () => true,
     pauses: () => 0,
+    listenerPaused: () => false,
     report: vi.fn(),
     advance: vi.fn(),
     advanceOffFailure: vi.fn(),
@@ -187,6 +188,15 @@ describe('bindDeckLifecycle', () => {
 
   it('with the connection gone, waits at the position instead of failing', async () => {
     const { els, ports } = setup({ connectionGone: vi.fn(async () => true) });
+    els.a.listeners.get('error')!();
+    await Promise.resolve();
+    expect(ports.waitForConnection).toHaveBeenCalledWith(5);
+    expect(ports.report).not.toHaveBeenCalled();
+    expect(ports.advanceOffFailure).not.toHaveBeenCalled();
+  });
+
+  it('a dead source on a paused deck waits for Play instead of starting the next Track', async () => {
+    const { els, ports } = setup({ wantPlay: () => false, listenerPaused: () => true });
     els.a.listeners.get('error')!();
     await Promise.resolve();
     expect(ports.waitForConnection).toHaveBeenCalledWith(5);

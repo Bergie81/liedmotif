@@ -25,6 +25,7 @@ import {
   upperEnvelopePositionSeconds,
   type CommittedSourceKind,
   type EdgeEndpoint,
+  type EdgeTier,
   type PlaybackSettings,
   type PreparedDeckAction,
   type PreparedDeckEvent,
@@ -94,13 +95,15 @@ export interface EdgeTransitionHost {
    *  `queueWrapped` relays the target's Queue-loop-restart provenance into the
    *  report. `cut` is the end of a silent pre-roll: the outgoing deck has
    *  ended, and the incoming deck is still silent and must be heard from its
-   *  start. */
+   *  start. `tier` is the tier of the edge this commit ends; a cut is no
+   *  edge. */
   commit(
     deck: DeckId,
     track: PlayableTrack,
     idx: number,
     queueWrapped: boolean,
     cut: boolean,
+    tier: EdgeTier,
   ): void;
   /** The buffer transport, or null where it does not exist. */
   buffers(): BufferDecks | null;
@@ -825,8 +828,9 @@ export class EdgeTransitions {
     this.prep = null;
     this.clearTimers(prep);
     this.applyEvent(prep, { type: 'commit' });
-    this.host.commit(prep.deck, prep.track, prep.idx, prep.queueWrapped, cut);
-    if (!cut) emitBlendEdge({ ...this.edgeDetail(prep), committed: true });
+    const detail = this.edgeDetail(prep);
+    this.host.commit(prep.deck, prep.track, prep.idx, prep.queueWrapped, cut, detail.tier);
+    if (!cut) emitBlendEdge({ ...detail, committed: true });
   }
 
   private endpointOf(track: PlayableTrack, committed: CommittedSourceKind | null): EdgeEndpoint {

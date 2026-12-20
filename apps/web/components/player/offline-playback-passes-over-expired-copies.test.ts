@@ -147,6 +147,18 @@ describe('offline playback past the week since the last sync', () => {
     expect(api.currentTrack?.trackId).toBe('own');
   });
 
+  it('a Lounge copy paused when the week passes does not resume: Play moves on', async () => {
+    const player = await playOffline(['lounge', 'own']);
+    await act(async () => api.pause());
+
+    weekPasses();
+    await act(async () => api.play());
+
+    expect(api.currentTrack?.trackId).toBe('own');
+    expect(api.status).toBe('playing');
+    expect(player.loaded()).toContain('blob:https://liedmotif.test/own');
+  });
+
   it('ends playback when only expired Tracks are left, and Play does not loop them', async () => {
     const player = await playOffline(['lounge-1', 'lounge-2']);
 
