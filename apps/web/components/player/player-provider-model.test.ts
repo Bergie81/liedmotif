@@ -226,6 +226,7 @@ describe('pendingHandoffAction', () => {
       pendingHandoffAction({
         pendingStatus: 'playing',
         pendingSessionStatus: 'active',
+        pendingPlayIntent: true,
         entryStatus: 'playing',
       }),
     ).toBe('begin-drain');
@@ -237,6 +238,7 @@ describe('pendingHandoffAction', () => {
         pendingHandoffAction({
           pendingStatus: 'playing',
           pendingSessionStatus: 'active',
+          pendingPlayIntent: true,
           entryStatus,
         }),
       ).toBe('promote');
@@ -250,6 +252,7 @@ describe('pendingHandoffAction', () => {
       pendingHandoffAction({
         pendingStatus: 'playing',
         pendingSessionStatus: 'active',
+        pendingPlayIntent: true,
         entryStatus: 'paused',
       }),
     ).toBe('promote-paused');
@@ -260,16 +263,49 @@ describe('pendingHandoffAction', () => {
       pendingHandoffAction({
         pendingStatus: 'waiting',
         pendingSessionStatus: 'stopped',
+        pendingPlayIntent: true,
         entryStatus: 'playing',
       }),
     ).toBe('abandon');
   });
 
+  it('takes over at its Play button once the browser refused its start', () => {
+    // A refused fresh start lands in Ready with its play intent spent: it
+    // never plays on its own, and only the entry's player is on screen.
+    expect(
+      pendingHandoffAction({
+        pendingStatus: 'ready',
+        pendingSessionStatus: 'active',
+        pendingPlayIntent: false,
+        entryStatus: 'playing',
+      }),
+    ).toBe('begin-drain');
+    for (const entryStatus of ['paused', 'ended', null] as const) {
+      expect(
+        pendingHandoffAction({
+          pendingStatus: 'ready',
+          pendingSessionStatus: 'active',
+          pendingPlayIntent: false,
+          entryStatus,
+        }),
+      ).toBe('promote');
+    }
+  });
+
   it('keeps waiting while the pending session is still arming', () => {
+    expect(
+      pendingHandoffAction({
+        pendingStatus: 'ready',
+        pendingSessionStatus: 'active',
+        pendingPlayIntent: true,
+        entryStatus: 'playing',
+      }),
+    ).toBeNull();
     expect(
       pendingHandoffAction({
         pendingStatus: 'loading',
         pendingSessionStatus: 'active',
+        pendingPlayIntent: true,
         entryStatus: 'playing',
       }),
     ).toBeNull();
@@ -277,6 +313,7 @@ describe('pendingHandoffAction', () => {
       pendingHandoffAction({
         pendingStatus: null,
         pendingSessionStatus: 'active',
+        pendingPlayIntent: true,
         entryStatus: 'playing',
       }),
     ).toBeNull();

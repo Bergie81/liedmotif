@@ -196,16 +196,20 @@ export type PendingHandoffAction = 'begin-drain' | 'promote' | 'promote-paused' 
  * Null = keep waiting (still arming, or a recoverable generation degrade —
  * the entry keeps playing meanwhile). An entry the user explicitly PAUSED
  * promotes paused: a pause is "not now" for all music, so the new source
- * must not blare in on its own once ready. (A Playlist never reports
- * `stopped` — abandon is a Session-only exit.) */
+ * must not blare in on its own once ready. A start the browser refused
+ * (`ready` with its play intent spent) never plays on its own, and only the
+ * entry's player is on screen, so it takes over to show its Play button.
+ * (A Playlist never reports `stopped` — abandon is a Session-only exit.) */
 export function pendingHandoffAction(input: {
   pendingStatus: PlayerStatus | null;
   pendingSessionStatus: ActivitySessionStatus;
+  pendingPlayIntent: boolean;
   entryStatus: PlayerStatus | null;
 }): PendingHandoffAction | null {
-  if (input.pendingStatus === 'playing') {
+  const refused = input.pendingStatus === 'ready' && !input.pendingPlayIntent;
+  if (input.pendingStatus === 'playing' || refused) {
     if (input.entryStatus === 'playing') return 'begin-drain';
-    return input.entryStatus === 'paused' ? 'promote-paused' : 'promote';
+    return input.entryStatus === 'paused' && !refused ? 'promote-paused' : 'promote';
   }
   if (input.pendingSessionStatus === 'stopped') return 'abandon';
   return null;

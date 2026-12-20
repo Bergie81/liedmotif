@@ -180,7 +180,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const modelRef = useRef(model);
   modelRef.current = model;
 
+  // Two fades write each host's output level: the handoff crossfade (its
+  // level per host) and the Sleep Timer (one level for all audible music). A
+  // host plays at their product, so neither fade overwrites the other.
+  const handoffLevels = useRef<Record<string, number>>({});
+  const sleepLevel = useRef(1);
+  const applyOutputLevel = useCallback((sourceId: string) => {
+    hostedRef.current[sourceId]?.player.setOutputVolume(
+      (handoffLevels.current[sourceId] ?? 1) * sleepLevel.current,
+    );
+  }, []);
+  const setHandoffLevel = useCallback(
+    (sourceId: string, level: number) => {
+      handoffLevels.current[sourceId] = level;
+      applyOutputLevel(sourceId);
+    },
+    [applyOutputLevel],
+  );
+
   const publish = useCallback((sourceId: string, controller: HostedController | null) => {
+    if (!controller) delete handoffLevels.current[sourceId];
     setHosted((current) => {
       if (controller) return { ...current, [sourceId]: controller };
       if (!(sourceId in current)) return current;
@@ -301,9 +320,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
   }, [answerOtherMusic]);
 
-  const sleepTimer = useSleepTimer(() =>
-    sleepTimerTargets(modelRef.current).flatMap((id) => hostedRef.current[id]?.player ?? []),
-  );
+  const sleepTimer = useSleepTimer(() => [
+    {
+      setOutputVolume: (level) => {
+        sleepLevel.current = level;
+        for (const id of sleepTimerTargets(modelRef.current)) applyOutputLevel(id);
+      },
+      pause: () => {
+        for (const id of sleepTimerTargets(modelRef.current)) hostedRef.current[id]?.player.pause();
+      },
+    },
+  ]);
   const cancelSleepTimer = sleepTimer.cancel;
 
   // Stop silences everything now: a pending source survives as the new entry
@@ -313,15 +340,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const release = useCallback(() => {
     const pending = modelRef.current.pending;
     if (pending) {
-      const player = hostedRef.current[engagedSourceId(pending.source)]?.player;
-      player?.pause();
-      player?.setOutputVolume(1);
+      const id = engagedSourceId(pending.source);
+      hostedRef.current[id]?.player.pause();
+      setHandoffLevel(id, 1);
     }
     // Stop ends the listening the timer was set for; a surviving pending
     // source starts without one.
     cancelSleepTimer();
     setModel(releasePlayback);
-  }, [cancelSleepTimer]);
+  }, [cancelSleepTimer, setHandoffLevel]);
 
   const [startCount, setStartCount] = useState(0);
   // Unlike Stop, an arming handoff goes too: the new Start replaces it.
@@ -360,25 +387,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // waiting — the entry keeps playing meanwhile.
   useEffect(() => {
     if (!model.pending) return;
+    const pendingPlayer = pendingHosted?.player ?? null;
+    const entryPlayer = entryHosted?.player ?? null;
     const action = pendingHandoffAction({
-      pendingStatus: pendingHosted?.player.status ?? null,
-      pendingSessionStatus: pendingHosted?.player.sessionStatus ?? 'active',
-      entryStatus: entryHosted?.player.status ?? null,
+      pendingStatus: pendingPlayer?.status ?? null,
+      pendingSessionStatus: pendingPlayer?.sessionStatus ?? 'active',
+      pendingPlayIntent: pendingPlayer?.playIntentPending ?? true,
+      entryStatus: entryPlayer?.status ?? null,
     });
+    if (action === null) return;
+    if (action === 'abandon') {
+      setModel(abandonPendingPlayback);
+      return;
+    }
+    // The pending host read the Blend setting when it mounted; a toggle made
+    // on the entry's player since then reached only the entry.
+    if (
+      entryPlayer?.blendSettled &&
+      pendingPlayer?.blendSettled &&
+      entryPlayer.blendEnabled !== pendingPlayer.blendEnabled
+    ) {
+      pendingPlayer.adoptStoredPlaybackSettings();
+    }
     if (action === 'begin-drain') setModel(beginHandoffDrain);
-    else if (action === 'promote' || action === 'promote-paused') {
+    else {
       // A silent promotion is the one path the fade never touches: the host
       // mounted muted, so unmute here (paused promotions stay silent until
       // the user resumes — at the listener’s level).
-      if (action === 'promote-paused') pendingHosted?.player.pause();
-      pendingHosted?.player.setOutputVolume(1);
+      if (action === 'promote-paused') pendingPlayer?.pause();
+      setHandoffLevel(engagedSourceId(model.pending.source), 1);
       setModel(promotePendingPlayback);
-    } else if (action === 'abandon') setModel(abandonPendingPlayback);
-  }, [model.pending, pendingHosted, entryHosted]);
+    }
+  }, [model.pending, pendingHosted, entryHosted, setHandoffLevel]);
 
-  // The crossfade itself: equal-power ramps on both hosts' whole outputs. The
-  // controllers are resolved ONCE (their volume handles are stable callbacks);
-  // cleanup leaves the surviving side at the listener’s level whatever ended the fade.
+  // The crossfade itself: equal-power ramps on both hosts' whole outputs.
+  // Whatever ends the fade, the next run of this effect settles the levels.
   const drainingId = model.draining ? engagedSourceId(model.draining.source) : null;
   const entryId = model.entry ? engagedSourceId(model.entry.source) : null;
   useEffect(() => {
@@ -386,35 +429,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Outside a fade the entry plays at the listener’s level: a source re-engaged while
     // it was fading out would otherwise keep its host at the mid-fade level.
     if (!drainingId) {
-      hostedRef.current[entryId]?.player.setOutputVolume(1);
+      setHandoffLevel(entryId, 1);
       return;
     }
     const incoming = hostedRef.current[entryId]?.player ?? null;
     const outgoing = hostedRef.current[drainingId]?.player ?? null;
     // The blend setting governs source handoffs too: off = an immediate hard
-    // cut. The incoming (surviving) host's view decides; both hosts read the
-    // same persisted setting. Its fetch must have SETTLED first — a host that
-    // hands off while still on the default would blend past a saved
-    // `blendEnabled: false`, which is the race the engine's own gate exists
-    // to close.
+    // cut. The outgoing host was the one on screen, so its view holds any
+    // Blend toggle made while the incoming one prepared. Its fetch must have
+    // SETTLED first — a host that hands off while still on the default would
+    // blend past a saved `blendEnabled: false`, which is the race the
+    // engine's own gate exists to close.
+    const decider = outgoing ?? incoming;
     const durationMs = handoffFadeDurationMs(
-      incoming ? incoming.blendSettled && incoming.blendEnabled : true,
+      decider ? decider.blendSettled && decider.blendEnabled : true,
     );
+    // A source taken over while it was still fading in fades out from there.
+    const outgoingFrom = handoffLevels.current[drainingId] ?? 1;
     const startedAt = performance.now();
     const step = () => {
       const fade = handoffFadeGains(performance.now() - startedAt, durationMs);
-      incoming?.setOutputVolume(fade.incoming);
-      outgoing?.setOutputVolume(fade.outgoing);
+      setHandoffLevel(entryId, fade.incoming);
+      setHandoffLevel(drainingId, outgoingFrom * fade.outgoing);
       if (fade.done) setModel(endHandoffDrain);
     };
     // One immediate step so a hard cut lands now, not a tick later.
     step();
     const id = setInterval(step, HANDOFF_FADE_TICK_MS);
-    return () => {
-      clearInterval(id);
-      incoming?.setOutputVolume(1);
-    };
-  }, [drainingId, entryId]);
+    return () => clearInterval(id);
+  }, [drainingId, entryId, setHandoffLevel]);
+
+  // A pause is "not now" for all music: the source still fading out stops too.
+  const entryPaused = entryHosted?.player.status === 'paused';
+  useEffect(() => {
+    if (entryPaused && drainingId) setModel(endHandoffDrain);
+  }, [entryPaused, drainingId]);
 
   const playback = useMemo(
     () => pairLivePlayback(model.entry, entryHosted),
