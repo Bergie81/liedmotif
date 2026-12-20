@@ -67,8 +67,10 @@ export function setPlayerVolumeLevel(level: number): void {
   update({ level: clampLevel(level), muted: false });
 }
 
-/** One wheel step up (1) or down (-1) from the level the listener hears. */
+/** One wheel step up (1) or down (-1) from the level the listener hears. Down
+ * from silence changes nothing, so a mute keeps the level unmute restores. */
 export function stepPlayerVolume(direction: 1 | -1): void {
+  if (direction < 0 && playerVolumeSilent(state)) return;
   const next = shownPlayerVolumeLevel(state) + direction * WHEEL_STEP;
   setPlayerVolumeLevel(Math.round(next * 100) / 100);
 }

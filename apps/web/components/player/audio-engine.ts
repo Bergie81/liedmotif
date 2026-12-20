@@ -104,6 +104,8 @@ export class PlayerEngine {
   private pendingElements: readonly [HTMLAudioElement, HTMLAudioElement] | null = null;
   // The latest deck selection made while attachment waits for context resume.
   private pendingHardCut: { deck: DeckId; soloGainDb: number } | null = null;
+  // The last output level asked for; a graph built later starts at it.
+  private masterLevel = 1;
 
   /** True when a real audio graph is available (false under SSR/jsdom/old browsers). */
   get isSupported(): boolean {
@@ -153,6 +155,12 @@ export class PlayerEngine {
       this.decks.a = deckA;
       this.decks.b = deckB;
       this.master = bus.master;
+      // The graph carries the output level from here on: it starts at the
+      // level already asked for, and the elements return to unity so the two
+      // paths never attenuate twice.
+      bus.master.gain.value = this.masterLevel;
+      elA.volume = 1;
+      elB.volume = 1;
       const parkedHardCut = this.pendingHardCut;
       if (parkedHardCut) this.hardCut(parkedHardCut.deck, parkedHardCut.soloGainDb);
     } catch {
@@ -382,9 +390,11 @@ export class PlayerEngine {
    * Set the whole graph's output level (the cross-session handoff's fade
    * handle — deck-level blend automation keeps running underneath). Click-safe
    * step. Returns false without a graph, so the caller can fall back to
-   * element volume for the sequential/unblended path.
+   * element volume for the sequential/unblended path; a graph built later
+   * starts at this level.
    */
   setMasterGain(value: number): boolean {
+    this.masterLevel = value;
     if (!this.ctx || !this.master) return false;
     try {
       stepParam(this.master.gain, value, this.ctx.currentTime);

@@ -16,6 +16,8 @@ import { SectionLoopToggleButton } from './section-loop-toggle';
 import { TrackRetentionActions } from './track-retention-actions';
 import { VolumeControl } from './volume-control';
 
+const noop = () => {};
+
 /** What this header reads off the controller — the blend gate and the current
  * Track's two retention shelves. */
 type HeaderPlayer = Pick<
@@ -38,6 +40,7 @@ export function PlayerHeader({
   statusMark,
   newMusic,
   options,
+  reserveControls = false,
 }: {
   /** The player status, as the source words it (it may suffix its own kind).
    * The status line reads it while no change of direction is under way. */
@@ -70,6 +73,9 @@ export function PlayerHeader({
   newMusic?: ReactNode;
   /** The source's options control, revealed on the desk breakpoint only. */
   options: ReactNode;
+  /** The connecting frame: the live Session's controls hold their places
+   * unseen and unreachable, so the volume sits where the live Player keeps it. */
+  reserveControls?: boolean;
 }) {
   return (
     <>
@@ -102,6 +108,19 @@ export function PlayerHeader({
               onToggleFavorite={controls.player.toggleFavorite}
             />
           </OnlineOnly>
+        ) : null}
+        {reserveControls ? (
+          <div aria-hidden inert className="invisible contents">
+            <BlendToggleButton enabled={false} onToggle={noop} />
+            <SectionLoopToggleButton open={false} available={false} onToggle={noop} />
+            <TrackRetentionActions
+              disabled
+              favorited={false}
+              inCuratedPlaylist={false}
+              onAddToPlaylist={noop}
+              onToggleFavorite={noop}
+            />
+          </div>
         ) : null}
         <span className="hidden flex-none desk:inline-flex">{options}</span>
       </div>

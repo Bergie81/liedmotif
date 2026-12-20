@@ -67,6 +67,7 @@ import {
 import { patchLeavesStateUnchanged } from './state-patch';
 import { clearPlayerError, showPlayerError } from './player-error-toast';
 import { usePlaybackSourceQueue, type PlaybackSourceSnapshot } from './use-playback-source-queue';
+import { playerVolumeGain } from './player-volume';
 import { usePlaybackSettings } from './use-playback-settings';
 import { useRepeatOne, type RepeatOneDeps } from './use-repeat-one';
 import { useSectionLoop, type SectionLoopDeps } from './use-section-loop';
@@ -240,13 +241,13 @@ export function usePlaybackController(
   // Personal-analytics metering rides beside the playback reports
   // and shares nothing with them: no Session field, Buffer gate, or transport
   // decision reads it. Zero output volume is the app's own silence (a pending
-  // host, the far end of a cross-Session fade); the device's volume is not ours
-  // to know.
+  // host, the far end of a cross-Session fade, a muted Player volume); the
+  // device's volume is not ours to know.
   // A Section loop can land its wrapped position on the same value at two
   // observations, so advancing is read off the context clock while one runs.
   const listeningMeter = useListeningMeter(state.status === 'playing', () => ({
     position: sectionLoopRegion() ? (rig.engine()?.now() ?? null) : rig.position(rig.activeDeck),
-    audible: rig.outputLevel() > 0,
+    audible: rig.outputLevel() * playerVolumeGain() > 0,
   }));
   // Origin evidence for the next `started`: set by the transport actions that
   // choose a Track (Back, a Queue tap), consumed by the start they cause. Skip

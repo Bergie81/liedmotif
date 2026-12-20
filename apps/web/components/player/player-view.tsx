@@ -338,6 +338,7 @@ function ConnectingCard({ startedAt }: { startedAt: string }) {
           subtitle="Preparing your new session"
           announcement="Connecting: preparing your new session."
           options={CONNECTING_OPTIONS}
+          reserveControls
         />
         <TrackMetaLine />
         <div className={cn('mt-4', progressSlotClass)}>

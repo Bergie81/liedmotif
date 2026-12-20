@@ -118,6 +118,35 @@ describe('PlayerHeader', () => {
     expect(view.queryByTestId('player-blend-toggle')).toBeNull();
   });
 
+  it('holds the live controls’ places unseen in the connecting frame, so the volume does not move', () => {
+    const after = (container: HTMLElement) => {
+      const volume = container.querySelector('[data-testid="player-volume"]')!;
+      return [...container.querySelectorAll('[data-testid^="player-"]')]
+        .filter((el) => volume.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .map((el) => el.getAttribute('data-testid'));
+    };
+    const live = after(renderHeader().container);
+    cleanup();
+
+    const view = render(
+      h(
+        TooltipProvider,
+        null,
+        h(PlayerHeader, {
+          statusLabel: 'Connecting',
+          title: 'Tuning in',
+          subtitle: 'Preparing your new session',
+          announcement: 'Connecting: preparing your new session.',
+          options: null,
+          reserveControls: true,
+        }),
+      ),
+    );
+
+    expect(after(view.container)).toEqual(live);
+    expect(view.queryByRole('button', { name: /blend|loop a part|favorite|playlist/i })).toBeNull();
+  });
+
   it('shows no New Music status for a source that generates nothing (a Playlist)', () => {
     const view = renderHeader();
 

@@ -181,6 +181,36 @@ describe('PlayerEngine.setMasterGain (session handoff)', () => {
   it('reports false without a graph so the caller falls back to element volume', () => {
     expect(new PlayerEngine().setMasterGain(0.5)).toBe(false);
   });
+
+  it('builds the graph at the level set before it, never at full volume first', () => {
+    const engine = new PlayerEngine();
+    engine.setMasterGain(0);
+    engine.attach(fakeEl(), fakeEl());
+
+    const master = FakeAudioContext.last!.gains[0]!;
+    expect(master.gain.value).toBe(0);
+    expect(master.gain.calls.some((c) => c.args[0] === 1)).toBe(false);
+  });
+
+  it('a graph that waited for its context takes the level set meanwhile, the elements back at unity', async () => {
+    (globalThis as { window?: unknown }).window = {
+      AudioContext: audioContextStartingIn('suspended'),
+    };
+    const engine = new PlayerEngine();
+    const a = Object.assign(fakeEl(), { volume: 1 });
+    const b = Object.assign(fakeEl(), { volume: 1 });
+    engine.attach(a, b);
+    // Meanwhile the level rides element volume.
+    expect(engine.setMasterGain(0.25)).toBe(false);
+    a.volume = 0.25;
+    b.volume = 0.25;
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(engine.isActive).toBe(true);
+    expect(FakeAudioContext.last!.gains[0]!.gain.value).toBe(0.25);
+    expect([a.volume, b.volume]).toEqual([1, 1]);
+  });
 });
 
 describe('PlayerEngine buffer-transport plumbing', () => {

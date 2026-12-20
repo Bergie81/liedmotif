@@ -15,6 +15,7 @@ import {
   scriptedPlaylist,
   type ScriptedPlayer,
 } from '@/tests/helpers/scripted-decks';
+import { reportListening } from '@/lib/http/api-client';
 import { setPlayerVolumeLevel, togglePlayerVolumeMute } from './player-volume';
 import { useSleepTimer } from './use-sleep-timer';
 
@@ -53,6 +54,7 @@ afterEach(() => {
   vi.useRealTimers();
   removeFakeAudioGraph();
   setPlayerVolumeLevel(1);
+  vi.mocked(reportListening).mockClear();
 });
 
 describe('the Player volume on the decks', () => {
@@ -111,6 +113,36 @@ describe('the Player volume on the decks', () => {
     const next = player.starting('t2');
 
     expect(next.el.volume).toBe(0.25);
+  });
+});
+
+describe('listening time under the Player volume', () => {
+  /** Plays t1 for `seconds` with the decks moving, then ends it; returns the
+   * listening time reported for it. */
+  async function listenedSeconds(seconds: number, silence: () => void): Promise<number> {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const player = await playing();
+    act(() => silence());
+    for (let second = 1; second <= seconds; second += 1) {
+      act(() => {
+        player.decks.a.tick(second);
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    await player.step(() => player.decks.a.end(), { gap: true });
+    const reports = vi
+      .mocked(reportListening)
+      .mock.calls.map(([report]) => report)
+      .filter((report) => report.trackId === 't1');
+    return Math.max(0, ...reports.map((report) => report.listenedMs)) / 1000;
+  }
+
+  it('counts the time the listener hears', async () => {
+    expect(await listenedSeconds(6, () => setPlayerVolumeLevel(0.5))).toBeGreaterThanOrEqual(5);
+  });
+
+  it('does not count playback the listener muted in the app', async () => {
+    expect(await listenedSeconds(6, () => togglePlayerVolumeMute())).toBeLessThan(2);
   });
 });
 

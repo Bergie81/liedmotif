@@ -135,11 +135,11 @@ export class DeckRig {
     // unlocked inside that click); adopt it so the poll-driven
     // auto-start rides its activation.
     const engine = adoptPrimedPlayerEngine() ?? new PlayerEngine();
-    engine.attach(a, b);
     this.engineInstance = engine;
-    // The graph carries the output level from here on; the elements return
-    // to unity so the two paths never attenuate twice.
+    // Hand the engine the level before the graph exists, so the graph starts
+    // at it (now, or once a suspended context resumes), never at full volume.
     this.applyOutputVolume();
+    engine.attach(a, b);
     // Suspension/interruption recovery (phone call, route change, background
     // eviction): resume whenever the user still wants playback.
     this.recoveryUnbind = engine.bindInterruptionRecovery(() => this.host.wantPlay());

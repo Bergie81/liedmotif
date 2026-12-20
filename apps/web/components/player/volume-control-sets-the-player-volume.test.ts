@@ -176,6 +176,18 @@ describe('the volume popover', () => {
     expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
   });
 
+  it('keeps the level from before the mute when the wheel turns down while muted', () => {
+    const popover = open(mount());
+    setLevel(0.6);
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+
+    fireEvent.wheel(popover, { deltaY: 100 });
+    expect(shownPercent()).toBe('0%');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+    expect(shownPercent()).toBe('60%');
+  });
+
   it('takes wheel steps over the open popover too', () => {
     const popover = open(mount());
     setLevel(0.5);
