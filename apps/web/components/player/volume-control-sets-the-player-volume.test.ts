@@ -108,6 +108,37 @@ describe('the volume button', () => {
     fireEvent.wheel(button, { deltaY: -100 });
     expect(getPlayerVolume().level).toBe(1);
   });
+
+  it('takes one step per 100 px of trackpad scroll, not one per event', () => {
+    const button = mount();
+    setLevel(0.5);
+
+    for (let i = 0; i < 24; i += 1) fireEvent.wheel(button, { deltaY: 4 });
+    expect(getPlayerVolume().level).toBe(0.5);
+
+    fireEvent.wheel(button, { deltaY: 4 });
+    expect(getPlayerVolume().level).toBeCloseTo(0.45);
+  });
+
+  it('takes one step per mouse notch reported in lines', () => {
+    const button = mount();
+    setLevel(0.5);
+
+    fireEvent.wheel(button, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(getPlayerVolume().level).toBeCloseTo(0.45);
+    fireEvent.wheel(button, { deltaY: -3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(getPlayerVolume().level).toBeCloseTo(0.5);
+  });
+
+  it('drops the leftover scroll when the direction turns', () => {
+    const button = mount();
+    setLevel(0.5);
+
+    fireEvent.wheel(button, { deltaY: 80 });
+    fireEvent.wheel(button, { deltaY: -80 });
+    fireEvent.wheel(button, { deltaY: 80 });
+    expect(getPlayerVolume().level).toBe(0.5);
+  });
 });
 
 describe('the volume popover', () => {

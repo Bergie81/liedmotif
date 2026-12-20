@@ -26,14 +26,27 @@ function volumeGlyph(level: number): LucideIcon {
   return Volume2;
 }
 
-/** A callback ref that turns wheel steps over the element into level steps.
+/** Scroll distance per level step: one mouse notch. A trackpad swipe sends
+ * dozens of small events, so counting events would sweep the whole range. */
+const WHEEL_STEP_PX = 100;
+/** Pixels per `deltaMode` unit (pixel, line, page); a line-mode notch is three lines. */
+const WHEEL_MODE_PX = [1, WHEEL_STEP_PX / 3, WHEEL_STEP_PX];
+
+/** A callback ref that turns scroll distance over the element into level steps.
  * The listener is not passive, so the page does not scroll under it. */
 function wheelSteps(node: HTMLElement | null): (() => void) | undefined {
   if (!node) return;
+  let scrolled = 0;
   const onWheel = (event: WheelEvent) => {
     if (event.deltaY === 0) return;
     event.preventDefault();
-    stepPlayerVolume(event.deltaY < 0 ? 1 : -1);
+    const delta = event.deltaY * (WHEEL_MODE_PX[event.deltaMode] ?? 1);
+    if (Math.sign(delta) !== Math.sign(scrolled)) scrolled = 0;
+    scrolled += delta;
+    while (Math.abs(scrolled) >= WHEEL_STEP_PX) {
+      stepPlayerVolume(scrolled < 0 ? 1 : -1);
+      scrolled -= Math.sign(scrolled) * WHEEL_STEP_PX;
+    }
   };
   node.addEventListener('wheel', onWheel, { passive: false });
   return () => node.removeEventListener('wheel', onWheel);
