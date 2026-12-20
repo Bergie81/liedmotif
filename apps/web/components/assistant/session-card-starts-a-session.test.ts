@@ -166,7 +166,9 @@ describe('confirming a Session card', () => {
 
     server.sent[0]!.answer(started());
 
-    await waitFor(() => expect(player.engage).toHaveBeenCalledWith(STARTED, { autoplay: true }));
+    await waitFor(() =>
+      expect(player.engage).toHaveBeenCalledWith(STARTED, { autoplay: 'unless-paused' }),
+    );
     const card = screen.getByRole('group', { name: 'Start a New Session' });
     await waitFor(() => expect(card.textContent).toContain('Session started'));
     expect(within(card).queryByRole('button')).toBeNull();

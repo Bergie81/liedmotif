@@ -78,8 +78,12 @@ const HANDOFF_FADE_TICK_MS = 50;
 export interface PlayerActionsValue {
   /** Engage a session for playback. Same session id = refresh the summary in
    * place (the controller keeps playing); a different id hands playback off —
-   * audibly via the crossfade when something is playing, directly otherwise. */
-  engage: (session: SessionSummary, options?: { autoplay?: boolean }) => void;
+   * audibly via the crossfade when something is playing, directly otherwise.
+   * `'unless-paused'` is a Start landing: it plays on its own unless the music
+   * it was set over has been paused since the click (the listener paused, or
+   * the Sleep Timer ran out), so it waits at Ready like `promote-paused`. An
+   * entry already quiet at the click is gone by then: `beginStart` drops it. */
+  engage: (session: SessionSummary, options?: { autoplay?: boolean | 'unless-paused' }) => void;
   /** Engage a Playlist (Play / row tap). Always a fresh start — a Playlist has
    * no stored position, so engaging one that is already playing restarts it.
    * `foreign` marks another owner's In-Lounge playlist (the visitor scope). */
@@ -209,14 +213,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const entryStatus = useCallback(() => {
+    const entry = modelRef.current.entry;
+    return entry ? (hostedRef.current[engagedSourceId(entry.source)]?.player.status ?? null) : null;
+  }, []);
   // Whether a new source must hand off audibly (arm behind the entry) or may
   // replace it outright.
-  const entryAudible = useCallback(() => {
-    const entry = modelRef.current.entry;
-    return (
-      entry != null && hostedRef.current[engagedSourceId(entry.source)]?.player.status === 'playing'
-    );
-  }, []);
+  const entryAudible = useCallback(() => entryStatus() === 'playing', [entryStatus]);
 
   const engageSource = useCallback(
     (source: EngagedSource, autoplay: boolean) => {
@@ -231,11 +234,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [entryAudible],
   );
 
-  const engage = useCallback(
-    (session: SessionSummary, options?: { autoplay?: boolean }) => {
-      engageSource({ kind: 'session', session }, options?.autoplay ?? false);
+  const engage = useCallback<PlayerActionsValue['engage']>(
+    (session, options) => {
+      const autoplay =
+        options?.autoplay === 'unless-paused'
+          ? entryStatus() !== 'paused'
+          : (options?.autoplay ?? false);
+      engageSource({ kind: 'session', session }, autoplay);
     },
-    [engageSource],
+    [engageSource, entryStatus],
   );
 
   /** Engage a source that has no stored position (a Playlist, an offline

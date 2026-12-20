@@ -129,7 +129,9 @@ describe('confirming a Surprise Me card', () => {
 
     server.sent[0]!.answer(started());
 
-    await waitFor(() => expect(player.engage).toHaveBeenCalledWith(STARTED, { autoplay: true }));
+    await waitFor(() =>
+      expect(player.engage).toHaveBeenCalledWith(STARTED, { autoplay: 'unless-paused' }),
+    );
     await waitFor(() => expect(surpriseCard().textContent).toContain('Session started'));
     expect(within(surpriseCard()).queryByRole('button')).toBeNull();
   });

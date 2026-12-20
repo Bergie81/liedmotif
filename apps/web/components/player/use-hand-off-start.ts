@@ -33,7 +33,7 @@ export function useHandOffStart(): (
           result = start(signal);
           return result;
         },
-        (session) => engage(session, { autoplay: true }),
+        (session) => engage(session, { autoplay: 'unless-paused' }),
       );
       router.push('/player');
       return result;
