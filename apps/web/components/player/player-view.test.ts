@@ -5,7 +5,7 @@
 // the "didn't start" card, or that music has no controls at all.
 
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerView } from './player-view';
 
@@ -42,6 +42,11 @@ vi.mock('@/components/app-chrome-context', () => ({
   useAppChrome: () => ({ fetchChrome: player.fetchChrome }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const api = vi.hoisted(() => ({
+  stopSession: vi.fn(async () => ({ ok: true, data: {} })),
+  tryAgainSession: vi.fn(async () => ({ ok: true, data: {} })),
+}));
+vi.mock('@/lib/http/api-client', () => api);
 
 afterEach(() => {
   cleanup();
@@ -94,5 +99,51 @@ describe('PlayerView — a Session prepared behind a Playlist', () => {
       noun: 'Session',
       title: 'Night Drive',
     });
+  });
+});
+
+describe('PlayerView — an incoming Session stuck before its first Track', () => {
+  const stuck = () => ({
+    generationStatus: 'provider_error',
+    generationStatusScope: null,
+    statusMessageSafe: null,
+    queueLength: 0,
+    pendingGeneration: null,
+    tryAgainTracks: 2,
+    refreshQueue: vi.fn(),
+  });
+
+  function renderStuckIncoming(incomingPlayer: ReturnType<typeof stuck>) {
+    handoff.refusal = null;
+    const source = { kind: 'playlist', playlist: PLAYLIST };
+    player.engagedSource = source;
+    player.playback = { session: null, source };
+    player.pending = {
+      source: { kind: 'session', session: { id: 'session-2', title: 'Night Drive' } },
+      player: incomingPlayer,
+    };
+    render(h(PlayerView));
+    return screen.getByTestId('session-handoff-notice');
+  }
+
+  it('offers Try Again for that Session', async () => {
+    const incomingPlayer = stuck();
+    const notice = renderStuckIncoming(incomingPlayer);
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Try Again · 2 Tracks' }));
+
+    await waitFor(() => expect(incomingPlayer.refreshQueue).toHaveBeenCalled());
+    expect(api.tryAgainSession).toHaveBeenCalledWith('session-2');
+  });
+
+  it('cancels that Session, never the music playing', async () => {
+    const incomingPlayer = stuck();
+    const notice = renderStuckIncoming(incomingPlayer);
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Cancel New Session' }));
+
+    await waitFor(() => expect(incomingPlayer.refreshQueue).toHaveBeenCalled());
+    expect(api.stopSession).toHaveBeenCalledWith('session-2');
+    expect(player.release).not.toHaveBeenCalled();
   });
 });

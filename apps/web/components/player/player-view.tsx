@@ -30,8 +30,11 @@ import {
 } from '@/components/ui/design-system';
 import { primaryButtonClass, secondaryButtonClass } from '@/components/ui/form-styles';
 import { LoadingScreen } from '@/components/ui/loading';
+import { OnlineOnly } from '@/components/ui/online-only';
+import { stopSession, tryAgainSession } from '@/lib/http/api-client';
 import { PlaceholderCoverMotion } from './placeholder-cover-motion';
-import { GenerationBanner } from './generation-banner';
+import { clearPlayerError, showPlayerError } from './player-error-toast';
+import { GenerationBanner, TryAgainAction } from './generation-banner';
 import { NowPlaying } from './now-playing';
 import { PlaylistNowPlaying } from './playlist-now-playing';
 import type { IncomingSource } from './player-presentation';
@@ -39,7 +42,7 @@ import { PlayerHeader } from './player-header';
 import { PlayerMobileHeader } from './player-mobile-header';
 import { usePlayerContext } from './player-provider';
 import { engagedSourceName, type EngagedSource } from './player-provider-model';
-import type { PlaybackSample } from './playback-controller-api';
+import type { PlaybackControllerApi, PlaybackSample } from './playback-controller-api';
 import { progressSlotClass } from './section-loop-bar';
 import { TrackProgress } from './track-progress';
 import { TrackMetaLine } from './track-meta-line';
@@ -233,11 +236,20 @@ export function PlayerView() {
         </div>
       ) : null}
       {troubledPlayer ? (
-        // No action slot: this banner describes the INCOMING session while the
-        // one below it keeps playing — a way out here would delete the wrong
-        // Session.
+        // This banner describes the INCOMING Session while the music below it
+        // keeps playing, so its ways out act on the incoming Session only.
         <div className="mb-4" data-testid="session-handoff-notice">
-          <GenerationBanner player={troubledPlayer} />
+          <GenerationBanner
+            player={troubledPlayer}
+            action={
+              pending?.source.kind === 'session' ? (
+                <IncomingSessionActions
+                  sessionId={pending.source.session.id}
+                  player={troubledPlayer}
+                />
+              ) : null
+            }
+          />
         </div>
       ) : null}
       {playback.session ? (
@@ -362,6 +374,61 @@ function ConnectingCard({ startedAt }: { startedAt: string }) {
 
 /** Cancel the Start in flight. The Start never takes over the player; while
  * the vibe is still being set, the server also creates no Session. */
+/** The ways out of an incoming Session stuck before its first Track. Cancel
+ * stops it: a stopped Session never takes over, so the music playing now plays
+ * on, and the Session stays in My Sessions like any stopped one. */
+function IncomingSessionActions({
+  sessionId,
+  player,
+}: {
+  sessionId: string;
+  player: Pick<PlaybackControllerApi, 'tryAgainTracks' | 'refreshQueue'>;
+}) {
+  const [cancelling, setCancelling] = useState(false);
+
+  async function tryAgain(): Promise<void> {
+    clearPlayerError(sessionId, 'try-again');
+    const result = await tryAgainSession(sessionId);
+    if (!result.ok) {
+      showPlayerError(sessionId, 'try-again', `Try Again failed. ${result.error.message}`);
+      return;
+    }
+    player.refreshQueue();
+  }
+
+  async function cancel(): Promise<void> {
+    if (cancelling) return;
+    clearPlayerError(sessionId, 'stop');
+    setCancelling(true);
+    try {
+      const result = await stopSession(sessionId);
+      if (!result.ok) {
+        showPlayerError(sessionId, 'stop', `Cancel failed. ${result.error.message}`);
+        return;
+      }
+      player.refreshQueue();
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  return (
+    <>
+      <TryAgainAction tracks={player.tryAgainTracks} onTryAgain={tryAgain} />
+      <OnlineOnly>
+        <button
+          type="button"
+          disabled={cancelling}
+          onClick={() => void cancel()}
+          className={secondaryButtonClass}
+        >
+          Cancel New Session
+        </button>
+      </OnlineOnly>
+    </>
+  );
+}
+
 function CancelStartButton() {
   return (
     <button

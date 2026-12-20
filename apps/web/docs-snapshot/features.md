@@ -256,6 +256,8 @@ Real problems get a banner above the cover:
 
 If a session is blocked before its first track and nothing will fix that by itself, the banner offers **Try Again** and **Delete Session**. **Try Again** shows what it buys, for example "Try Again · 2 Tracks", and starts one new try at once, within your limits. Nothing tries again without your tap. If the music provider blocked the request for its content, there is no **Try Again**: the same request would be blocked again, so use **Change Vibe** instead. The banner stays until a track arrives or you delete the session.
 
+A new session that gets stuck like this while other music still plays shows its banner above the player, with **Try Again** and **Cancel New Session**. **Cancel New Session** stops the new session, and the music playing now carries on. You find the stopped session under **Sessions**.
+
 If one of these starts while you're on another page, the same message shows once as a notification at the top of the screen.
 
 ### The Mini Player
@@ -315,7 +317,7 @@ Only what you ask for moves. The session keeps its name, cover and tracks.
 
 You don't have to write anything. Change only a setting, say **Energy** to **High**, and the current style is adjusted to it: the rest of the music stays as it is, and your earlier requests aren't applied again. With a text AI, it rewords the style to fit. Without one, the setting is added to the current style, so the old words stay next to it.
 
-By default, the tracks already queued play out first. Turn on **Switch to the new vibe as soon as it's ready** to move on sooner: the current track finishes and upcoming old-vibe tracks are set aside, though they stay in the session. This switch isn't available during a track or part loop.
+By default, the tracks already queued play out first. Turn on **Switch to the new vibe as soon as it's ready** to move on sooner: once the first new-vibe track is ready, the player moves to it, even in the middle of a track, and upcoming old-vibe tracks are set aside, though they stay in the session. If the music is paused then, the current track plays on when you resume, and the new vibe follows it. This switch isn't available during a track or part loop.
 
 A Change Vibe buys the new vibe's first tracks, even with **New Music** off, and it ends any loop. It's refused if your budget has no room for more tracks. It's also refused once the session has reached its duration target, unless the same change raises or clears the target. Changing only the duration isn't a new vibe, and it saves with **Save Duration**.
 
