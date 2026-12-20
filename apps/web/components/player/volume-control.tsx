@@ -5,7 +5,6 @@
 // percent. The mouse wheel over either moves the level. It needs no server, so
 // it works the same offline.
 
-import { useCallback } from 'react';
 import { Volume, Volume1, Volume2, VolumeX, type LucideIcon } from 'lucide-react';
 import { iconButtonClass } from '@/components/ui/design-system';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -29,17 +28,15 @@ function volumeGlyph(level: number): LucideIcon {
 
 /** A callback ref that turns wheel steps over the element into level steps.
  * The listener is not passive, so the page does not scroll under it. */
-function useWheelSteps() {
-  return useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) return;
-      event.preventDefault();
-      stepPlayerVolume(event.deltaY < 0 ? 1 : -1);
-    };
-    node.addEventListener('wheel', onWheel, { passive: false });
-    return () => node.removeEventListener('wheel', onWheel);
-  }, []);
+function wheelSteps(node: HTMLElement | null): (() => void) | undefined {
+  if (!node) return;
+  const onWheel = (event: WheelEvent) => {
+    if (event.deltaY === 0) return;
+    event.preventDefault();
+    stepPlayerVolume(event.deltaY < 0 ? 1 : -1);
+  };
+  node.addEventListener('wheel', onWheel, { passive: false });
+  return () => node.removeEventListener('wheel', onWheel);
 }
 
 export function VolumeControl() {
@@ -48,7 +45,6 @@ export function VolumeControl() {
   const percent = Math.round(level * 100);
   const silent = level === 0;
   const Glyph = volumeGlyph(level);
-  const wheelSteps = useWheelSteps();
 
   return (
     <Popover>

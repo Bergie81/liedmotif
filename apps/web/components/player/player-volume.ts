@@ -53,7 +53,7 @@ export function getPlayerVolume(): PlayerVolume {
 }
 
 /** Silent by mute or by a level of 0. */
-export function playerVolumeSilent(volume: PlayerVolume): boolean {
+function playerVolumeSilent(volume: PlayerVolume): boolean {
   return volume.muted || volume.level === 0;
 }
 
