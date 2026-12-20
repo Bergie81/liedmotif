@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+
+// The speaker button in the Player header: its name and glyph read the level
+// without opening anything, its popover sets it (mute, slider, percent), and
+// the mouse wheel over either moves it in 5 % steps. Every change lands on the
+// one shared Player volume the decks follow.
+
+import { act, createElement as h } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { getPlayerVolume, setPlayerVolumeLevel, togglePlayerVolumeMute } from './player-volume';
+import { VolumeControl } from './volume-control';
+
+beforeAll(() => {
+  // Radix measures the popover and the slider thumb; jsdom has no layout observer.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  setPlayerVolumeLevel(1);
+});
+
+function mount() {
+  render(h(TooltipProvider, null, h(VolumeControl)));
+  return screen.getByTestId('player-volume');
+}
+
+const setLevel = (level: number) =>
+  act(() => {
+    setPlayerVolumeLevel(level);
+  });
+
+const lampLit = (button: HTMLElement) =>
+  button.querySelector('svg')?.classList.contains('text-lamp') ?? false;
+
+const glyph = (button: HTMLElement) =>
+  [...(button.querySelector('svg')?.classList ?? [])].find((name) =>
+    name.startsWith('lucide-volume'),
+  );
+
+function open(button: HTMLElement) {
+  fireEvent.click(button);
+  return screen.getByRole('dialog');
+}
+
+const shownPercent = () => screen.getByTestId('player-volume-percent').textContent;
+
+describe('the volume button', () => {
+  it('names the level in percent', () => {
+    const button = mount();
+    expect(button.getAttribute('aria-label')).toBe('Volume 100%');
+
+    setLevel(0.4);
+    expect(button.getAttribute('aria-label')).toBe('Volume 40%');
+  });
+
+  it('shows the level in its glyph and turns lamp-coloured when silent', () => {
+    const button = mount();
+    const cases: Array<[number, string]> = [
+      [1, 'lucide-volume-2'],
+      [0.67, 'lucide-volume-2'],
+      [0.66, 'lucide-volume-1'],
+      [0.34, 'lucide-volume-1'],
+      [0.33, 'lucide-volume'],
+      [0.01, 'lucide-volume'],
+      [0, 'lucide-volume-x'],
+    ];
+    for (const [level, name] of cases) {
+      setLevel(level);
+      expect(glyph(button), `level ${level}`).toBe(name);
+    }
+    expect(lampLit(button)).toBe(true);
+
+    setLevel(0.5);
+    act(() => togglePlayerVolumeMute());
+    expect(glyph(button)).toBe('lucide-volume-x');
+    expect(lampLit(button)).toBe(true);
+    expect(button.getAttribute('aria-label')).toBe('Volume 0%');
+
+    act(() => togglePlayerVolumeMute());
+    expect(lampLit(button)).toBe(false);
+  });
+
+  it('moves the level by 5 % per wheel step, up raises and down lowers', () => {
+    const button = mount();
+    setLevel(0.5);
+
+    fireEvent.wheel(button, { deltaY: -100 });
+    expect(getPlayerVolume().level).toBeCloseTo(0.55);
+    fireEvent.wheel(button, { deltaY: 100 });
+    fireEvent.wheel(button, { deltaY: 100 });
+    expect(getPlayerVolume().level).toBeCloseTo(0.45);
+    expect(button.getAttribute('aria-label')).toBe('Volume 45%');
+
+    setLevel(1);
+    fireEvent.wheel(button, { deltaY: -100 });
+    expect(getPlayerVolume().level).toBe(1);
+  });
+});
+
+describe('the volume popover', () => {
+  it('opens with the mute button, the slider and the level in percent, and closes on Escape', () => {
+    const button = mount();
+    setLevel(0.4);
+
+    const popover = open(button);
+    expect(shownPercent()).toBe('40%');
+    expect(screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow')).toBe('40');
+    const mute = screen.getByRole('button', { name: 'Mute' });
+    expect(mute.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.keyDown(popover, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('moves the level by 1 % per arrow key on the slider', () => {
+    open(mount());
+    setLevel(0.5);
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(getPlayerVolume().level).toBeCloseTo(0.51);
+    expect(shownPercent()).toBe('51%');
+
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(getPlayerVolume().level).toBeCloseTo(0.49);
+  });
+
+  it('mutes, and unmute brings back the level from before', () => {
+    open(mount());
+    setLevel(0.4);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    const unmute = screen.getByRole('button', { name: 'Unmute' });
+    expect(unmute.getAttribute('aria-pressed')).toBe('true');
+    expect(shownPercent()).toBe('0%');
+    expect(screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow')).toBe('0');
+
+    fireEvent.click(unmute);
+    expect(screen.getByRole('button', { name: 'Mute' }).getAttribute('aria-pressed')).toBe('false');
+    expect(shownPercent()).toBe('40%');
+  });
+
+  it('counts a level of 0 as muted, and unmute from there lands on 50 %', () => {
+    open(mount());
+    setLevel(0);
+
+    const unmute = screen.getByRole('button', { name: 'Unmute' });
+    expect(unmute.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(unmute);
+    expect(shownPercent()).toBe('50%');
+  });
+
+  it('unmutes when the slider moves', () => {
+    open(mount());
+    setLevel(0.4);
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Volume' }), { key: 'ArrowRight' });
+
+    expect(getPlayerVolume().muted).toBe(false);
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
+  });
+
+  it('takes wheel steps over the open popover too', () => {
+    const popover = open(mount());
+    setLevel(0.5);
+
+    fireEvent.wheel(popover, { deltaY: -100 });
+
+    expect(shownPercent()).toBe('55%');
+  });
+});

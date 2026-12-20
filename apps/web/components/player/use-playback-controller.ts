@@ -1284,7 +1284,7 @@ export function usePlaybackController(
     const a = deckARef.current;
     const b = deckBRef.current;
     if (!a || !b) return;
-    const releaseAudioResources = rig.lifetime.bind();
+    const releaseAudioResources = rig.bind();
     const ports: DeckLifecyclePorts = {
       deckEl: (deck) => rig.el(deck),
       activeDeck: () => rig.activeDeck,

@@ -850,7 +850,7 @@ describe('the Offline surface holds nothing that writes to the server', () => {
   }
 
   describe.each(['Playlist', 'Session'] as const)('for a %s kept offline', (noun) => {
-    it('offers only the transport, the way back, Lyrics, Loop a Part and the options', () => {
+    it('offers only the transport, the way back, Lyrics, Loop a Part, the volume and the options', () => {
       showOffline(playingPlayer({ currentTrack: track(VOCAL_TRACK) }), noun);
 
       expect(controls(screen)).toEqual(
@@ -864,6 +864,7 @@ describe('the Offline surface holds nothing that writes to the server', () => {
           `Playback mode: Loop ${noun} — switch to Loop Track`,
           'Lyrics',
           'Loop a Part',
+          'Volume 100%',
         ].sort(),
       );
     });

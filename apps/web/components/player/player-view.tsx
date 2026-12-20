@@ -337,9 +337,6 @@ function ConnectingCard({ startedAt }: { startedAt: string }) {
           title={connectingPhrase}
           subtitle="Preparing your new session"
           announcement="Connecting: preparing your new session."
-          // Narrow screens hide the options slot, so this holds the height the
-          // live player's icon row takes over.
-          newMusic={<span aria-hidden className={cn(iconButtonClass, 'invisible')} />}
           options={CONNECTING_OPTIONS}
         />
         <TrackMetaLine />

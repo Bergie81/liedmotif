@@ -90,6 +90,34 @@ describe('PlayerHeader', () => {
     ).toBeTruthy();
   });
 
+  it('places the volume button after the New Music status, directly before the blend toggle', () => {
+    const view = renderHeader(h('span', { 'data-testid': 'player-new-music' }));
+
+    const order = [...view.container.querySelectorAll('[data-testid^="player-"]')].map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(order.slice(0, 3)).toEqual(['player-new-music', 'player-volume', 'player-blend-toggle']);
+  });
+
+  it('carries the volume button where the header has no server controls (the Offline Library)', () => {
+    const view = render(
+      h(
+        TooltipProvider,
+        null,
+        h(PlayerHeader, {
+          statusLabel: 'PLAYING',
+          title: 'Nachtfahrt',
+          subtitle: 'Liedmotif',
+          announcement: 'PLAYING: Nachtfahrt.',
+          options: null,
+        }),
+      ),
+    );
+
+    expect(view.getByTestId('player-volume')).toBeTruthy();
+    expect(view.queryByTestId('player-blend-toggle')).toBeNull();
+  });
+
   it('shows no New Music status for a source that generates nothing (a Playlist)', () => {
     const view = renderHeader();
 
@@ -133,5 +161,6 @@ describe('PlayerHeader', () => {
       expect(view.getByTestId(testId).matches(':disabled')).toBe(true);
     }
     expect(view.getByTestId('player-section-loop-toggle').matches(':disabled')).toBe(false);
+    expect(view.getByTestId('player-volume').matches(':disabled')).toBe(false);
   });
 });

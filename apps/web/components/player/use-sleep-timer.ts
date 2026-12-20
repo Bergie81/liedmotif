@@ -55,7 +55,7 @@ export function useSleepTimer(getTargets: () => SleepTimerTarget[]): SleepTimerC
       Math.max(0, fadeStartsAt - Date.now()),
     );
 
-    // Cancelled or replaced mid-fade: the music plays on at full level.
+    // Cancelled or replaced mid-fade: the music plays on at the listener’s level.
     return () => {
       clearTimeout(startId);
       clearInterval(fadeId);

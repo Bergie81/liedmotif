@@ -10,7 +10,7 @@
 // phone's media service counts.
 
 import { createElement, Fragment } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, within } from '@testing-library/react';
 import { expect, vi } from 'vitest';
 import type { MediaPositionState } from '@liedmotif/shared';
 import type { PlayableTrack } from '@/components/player/playable-track';
@@ -444,14 +444,22 @@ export function expectKeepAlive(player: ScriptedPlayer): void {
   ).toBe(true);
 }
 
-let current: PlaybackControllerApi | null = null;
-function Probe({ source, init }: { source: PlayerControllerSource; init: PlaybackControllerInit }) {
-  current = usePlaybackController(source, init);
+function Probe({
+  source,
+  init,
+  onRender,
+}: {
+  source: PlayerControllerSource;
+  init: PlaybackControllerInit;
+  onRender: (api: PlaybackControllerApi) => void;
+}) {
+  const api = usePlaybackController(source, init);
+  onRender(api);
   return createElement(
     Fragment,
     null,
-    createElement('audio', { 'data-testid': 'deck-a', ref: current.deckARef }),
-    createElement('audio', { 'data-testid': 'deck-b', ref: current.deckBRef }),
+    createElement('audio', { 'data-testid': 'deck-a', ref: api.deckARef }),
+    createElement('audio', { 'data-testid': 'deck-b', ref: api.deckBRef }),
   );
 }
 
@@ -460,10 +468,22 @@ export async function mountScriptedPlayer(
   source: PlayerControllerSource,
   init: PlaybackControllerInit = { mediaSessionEnabled: false },
 ): Promise<ScriptedPlayer> {
-  const view = render(createElement(Probe, { source, init }));
+  // Each mount keeps its own controller and decks, so two Players can run side
+  // by side as in a Session handoff.
+  let current: PlaybackControllerApi | null = null;
+  const view = render(
+    createElement(Probe, {
+      source,
+      init,
+      onRender: (api) => {
+        current = api;
+      },
+    }),
+  );
+  const mounted = within(view.container);
   const decks = {
-    a: scriptDeck(view.getByTestId('deck-a') as HTMLAudioElement),
-    b: scriptDeck(view.getByTestId('deck-b') as HTMLAudioElement),
+    a: scriptDeck(mounted.getByTestId('deck-a') as HTMLAudioElement),
+    b: scriptDeck(mounted.getByTestId('deck-b') as HTMLAudioElement),
   };
   await act(async () => {});
   const player: ScriptedPlayer = {

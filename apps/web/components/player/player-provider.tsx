@@ -369,7 +369,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     else if (action === 'promote' || action === 'promote-paused') {
       // A silent promotion is the one path the fade never touches: the host
       // mounted muted, so unmute here (paused promotions stay silent until
-      // the user resumes — at full level).
+      // the user resumes — at the listener’s level).
       if (action === 'promote-paused') pendingHosted?.player.pause();
       pendingHosted?.player.setOutputVolume(1);
       setModel(promotePendingPlayback);
@@ -378,12 +378,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // The crossfade itself: equal-power ramps on both hosts' whole outputs. The
   // controllers are resolved ONCE (their volume handles are stable callbacks);
-  // cleanup leaves the surviving side at full level whatever ended the fade.
+  // cleanup leaves the surviving side at the listener’s level whatever ended the fade.
   const drainingId = model.draining ? engagedSourceId(model.draining.source) : null;
   const entryId = model.entry ? engagedSourceId(model.entry.source) : null;
   useEffect(() => {
     if (!entryId) return;
-    // Outside a fade the entry plays at full level: a source re-engaged while
+    // Outside a fade the entry plays at the listener’s level: a source re-engaged while
     // it was fading out would otherwise keep its host at the mid-fade level.
     if (!drainingId) {
       hostedRef.current[entryId]?.player.setOutputVolume(1);

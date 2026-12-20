@@ -321,8 +321,9 @@ export interface PlaybackControllerApi extends PlaybackControllerState {
   /** Stop repeating; the audio plays on from where it is. */
   clearSectionLoop: () => void;
   /** Set this controller's whole output level (0..1) — the cross-session
-   * handoff's fade handle: the engine's master bus gain when a graph exists,
-   * element volume on the sequential fallback. */
+   * handoff's and the Sleep Timer's fade handle, applied times the Player
+   * volume's gain: the engine's master bus gain when a graph exists, element
+   * volume on the sequential fallback. 1 is the listener's level. */
   setOutputVolume: (volume: number) => void;
   /** Observe the server Queue now instead of waiting out the adaptive poll
    * delay — the wake-up after Queue-changing mutations (Change Vibe re-engage,

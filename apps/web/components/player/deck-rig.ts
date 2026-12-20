@@ -1,8 +1,9 @@
 // The audio rig: the two decks and everything that makes sound.
 //
 // Owns the lazy Web Audio `PlayerEngine` and its interruption recovery, the
-// buffer transport, each deck's source ladder, the output level, which Track
-// each deck carries and which deck is active, and the disposal of all of it.
+// buffer transport, each deck's source ladder, the output level under the
+// Player volume, which Track each deck carries and which deck is active, and
+// the disposal of all of it.
 // It holds state and answers questions about it; every transport decision
 // stays with the playback controller. Constructed once per controller; the
 // host getters are read at call time.
@@ -22,6 +23,7 @@ import { DeckSources } from './deck-sources';
 import { NextTrackPrefetch } from './next-track-prefetch';
 import type { PlayableTrack } from './playable-track';
 import type { PlaybackSample } from './playback-controller-api';
+import { playerVolumeGain, subscribePlayerVolume } from './player-volume';
 
 export interface DeckRigHost {
   /** The rendered deck element, or null before it mounts. */
@@ -74,7 +76,9 @@ export class DeckRig {
   // The controller's whole output level (the cross-session handoff's fade
   // handle). A pending host arming behind an audible session mounts at 0.
   private outputVolume: number;
-  readonly lifetime: AudioResourceLifetime;
+  // Stops re-applying on Player volume changes; set while the rig is bound.
+  private stopFollowingVolume: (() => void) | null = null;
+  private readonly lifetime: AudioResourceLifetime;
   // The next Track's final, downloaded early; the controller says what it holds.
   readonly prefetch = new NextTrackPrefetch(storedTrackAudio);
 
@@ -84,6 +88,8 @@ export class DeckRig {
   ) {
     this.outputVolume = clampVolume(initialOutputVolume);
     this.lifetime = new AudioResourceLifetime(() => {
+      this.stopFollowingVolume?.();
+      this.stopFollowingVolume = null;
       this.prefetch.clear();
       this.deckSources?.dispose();
       this.bufferDecks?.dispose();
@@ -93,6 +99,13 @@ export class DeckRig {
       this.engineInstance?.dispose();
       this.engineInstance = null;
     });
+  }
+
+  /** Claim the audio resources for this mount and follow the Player volume;
+   * the returned cleanup releases both (see `AudioResourceLifetime`). */
+  bind(): () => void {
+    this.stopFollowingVolume ??= subscribePlayerVolume(() => this.applyOutputVolume());
+    return this.lifetime.bind();
   }
 
   el(deck: DeckId): HTMLAudioElement | null {
@@ -173,11 +186,12 @@ export class DeckRig {
     return this.outputVolume;
   }
 
-  /** Apply the held output level: through the master bus gain when a graph
-   * exists (elements then stay at unity — their samples route through it),
-   * through element volume on the sequential fallback. */
+  /** Apply the held output level times the Player volume gain: through the
+   * master bus gain when a graph exists (elements then stay at unity — their
+   * samples route through it), through element volume on the sequential
+   * fallback. */
   applyOutputVolume(): void {
-    const volume = this.outputVolume;
+    const volume = this.outputVolume * playerVolumeGain();
     const graphApplied = this.engineInstance?.setMasterGain(volume) ?? false;
     for (const deck of ['a', 'b'] as const) {
       const el = this.el(deck);

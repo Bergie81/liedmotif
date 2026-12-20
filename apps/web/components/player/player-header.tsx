@@ -1,9 +1,9 @@
 'use client';
 
 // The now-playing header shared by both Playback sources: one row carrying the
-// source's own indicators, the blend toggle, the retention actions and the
-// options slot, then the status line, the title, the subtitle, and the live
-// announcements. Both surfaces render the SAME header — keeping it here means a
+// source's own indicators, the volume, the blend toggle, the retention actions
+// and the options slot, then the status line, the title, the subtitle, and the
+// live announcements. Both surfaces render the SAME header — keeping it here means a
 // spacing or control change is one edit, not one per source. What only one
 // source has arrives as a slot, so the header's own props stay narrow.
 
@@ -14,6 +14,7 @@ import type { PlaybackControllerApi, SectionLoopControl } from './playback-contr
 import { ScrambleText } from './scramble-text';
 import { SectionLoopToggleButton } from './section-loop-toggle';
 import { TrackRetentionActions } from './track-retention-actions';
+import { VolumeControl } from './volume-control';
 
 /** What this header reads off the controller — the blend gate and the current
  * Track's two retention shelves. */
@@ -78,6 +79,8 @@ export function PlayerHeader({
           the icons themselves line up with the cover's top edge. */}
       <div className="flex items-center justify-end gap-2 @split:-mt-[10px]">
         {newMusic}
+        {/* The volume is this device's own, so it needs no server. */}
+        <VolumeControl />
         {controls ? (
           // The blend setting saves on the server.
           <OnlineOnly>
